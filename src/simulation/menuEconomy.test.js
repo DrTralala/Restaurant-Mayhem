@@ -1244,8 +1244,8 @@ describe('tier affordability analysis', () => {
 
     const draft = getMenuAnalysis(state, { kind: 'dish', id: 'test', price: 19 });
     expect(draft.affordabilityByTier).toEqual({
-      budget: { dishShare: 1 / 13, anyOrderShare: 1 / 13 },
-      value: { dishShare: 28 / 31, anyOrderShare: 28 / 31 },
+      budget: { dishShare: 0, anyOrderShare: 0 },
+      value: { dishShare: 27 / 31, anyOrderShare: 27 / 31 },
       premium: { dishShare: 1, anyOrderShare: 1 },
     });
     expect(state.dishes[0].price).toBe(18);
@@ -1336,8 +1336,8 @@ describe('tier affordability analysis', () => {
     const before = structuredClone(state);
     const draft = getMenuAnalysis(state, { kind: 'dish', id: 'test', price: 19 });
 
-    expect(draft.affordabilityByTier.budget.dishShare).toBe(1 / 13);
-    expect(draft.affordabilityByTier.value.dishShare).toBe(28 / 31);
+    expect(draft.affordabilityByTier.budget.dishShare).toBe(0);
+    expect(draft.affordabilityByTier.value.dishShare).toBe(27 / 31);
     expect(state).toEqual(before);
   });
 });

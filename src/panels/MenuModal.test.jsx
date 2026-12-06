@@ -146,9 +146,13 @@ describe('MenuModal', () => {
     render(<MenuModal isOpen onClose={vi.fn()} />);
 
     const cookbook = screen.getByRole('button', { name: 'Cookbook' });
+    const featuredDish = screen.getByRole('combobox', { name: 'Featured dish for new walk-ins' });
+    const editName = screen.getByRole('button', { name: 'Edit Toasted Bread name' });
     cookbook.focus();
     fireEvent.keyDown(cookbook, { key: 'Tab' });
-    expect(screen.getByRole('button', { name: 'Edit Toasted Bread name' })).toHaveFocus();
+    expect(featuredDish).toHaveFocus();
+    fireEvent.keyDown(featuredDish, { key: 'Tab' });
+    expect(editName).toHaveFocus();
 
     const price = screen.getByLabelText('Toasted Bread price');
     const upgrade = screen.getByRole('button', { name: 'Upgrade Toasted Bread quality ($50)' });
