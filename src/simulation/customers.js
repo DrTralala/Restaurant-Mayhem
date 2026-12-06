@@ -25,6 +25,7 @@ import { isCheckoutState, prepareCheckoutCustomers } from './checkout';
 import { releaseVacatedTables } from './tableLifecycle';
 import {
   QUEUE_PARTY_CAPACITY,
+  getWalkInPartyLimit,
   getQueueFreeBandSlots,
   getQueueVisibleMembers,
   hasRuntimeLeaseConflict,
@@ -304,6 +305,7 @@ export function spawnCustomers(state, dt = 1) {
   const queue = normaliseQueuedParties(state.queue);
   if (!isRestaurantOpen(state)) return { ...state, queue };
   if (queue.length >= QUEUE_PARTY_CAPACITY) return { ...state, queue };
+  if (queue.length >= getWalkInPartyLimit(state.restaurant)) return { ...state, queue };
   if (state.restaurant.walkInsPaused === true) return { ...state, queue };
 
   const baseRatePerSecond = Math.max(0, getBaseArrivalRate(state.restaurant.reputation)

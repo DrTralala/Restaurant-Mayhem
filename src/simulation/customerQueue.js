@@ -1,6 +1,8 @@
 import { getRestaurantWorld } from './world';
 
 export const QUEUE_PARTY_CAPACITY = 8;
+export const WALK_IN_PARTY_LIMIT_MIN = 1;
+export const WALK_IN_PARTY_LIMIT_MAX = QUEUE_PARTY_CAPACITY;
 const MEMBER_STEP = 30;
 const FIRST_MEMBER_DOOR_OFFSET = 50;
 const BOTTOM_LABEL_OFFSET = 10;
@@ -167,6 +169,15 @@ export function normaliseCustomerQueue(queue = []) {
 
 export function getQueuePartyCount(queue) {
   return normaliseCustomerQueue(queue).length;
+}
+
+export function getWalkInPartyLimit(restaurant) {
+  const limit = restaurant?.walkInLimit;
+  return Number.isInteger(limit)
+    && limit >= WALK_IN_PARTY_LIMIT_MIN
+    && limit <= WALK_IN_PARTY_LIMIT_MAX
+    ? limit
+    : WALK_IN_PARTY_LIMIT_MAX;
 }
 
 export function findOldestCompatibleQueueParty(queue, canSeatParty) {

@@ -22,6 +22,9 @@ import { validateServiceContractsState } from '../simulation/serviceContracts';
 import { getOrderSnapshotSubtotal } from '../simulation/menuEconomy';
 import { STAFF_CLEANING_FOCUS_VALUES } from '../simulation/cleaningFocus';
 import { getDrink } from '../data/drinks';
+import {
+  WALK_IN_PARTY_LIMIT_MAX, WALK_IN_PARTY_LIMIT_MIN,
+} from '../simulation/customerQueue';
 import { getRushableDish } from '../simulation/dishRush';
 import { matchesRushTicket } from '../simulation/rushReceipt';
 
@@ -470,6 +473,11 @@ function validateRestaurant(state) {
   validateOptionalFinite(restaurant, 'dailyRevenue', 'restaurant');
   validateOptionalFinite(restaurant, 'reputation', 'restaurant');
   validateOptionalBoolean(restaurant, 'walkInsPaused', 'restaurant');
+  validateOptionalFinite(restaurant, 'walkInLimit', 'restaurant', {
+    minimum: WALK_IN_PARTY_LIMIT_MIN,
+    maximum: WALK_IN_PARTY_LIMIT_MAX,
+    integer: true,
+  });
   validateOptionalFinite(restaurant, 'walkInsPausedUntil', 'restaurant', { minimum: 0 });
   if (has(restaurant, 'walkInsPausedUntil') && restaurant.walkInsPaused !== true) {
     fail('restaurant.walkInsPausedUntil', 'requires walkInsPaused to be true');

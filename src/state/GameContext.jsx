@@ -42,6 +42,9 @@ import {
 } from '../simulation/staffProgression';
 import { updateAutomaticDishwashers } from '../simulation/dishwashing';
 import { getDishwasherStats } from '../simulation/dishwasherProgression';
+import {
+  WALK_IN_PARTY_LIMIT_MAX, WALK_IN_PARTY_LIMIT_MIN,
+} from '../simulation/customerQueue';
 import { getExpansionPreview } from '../simulation/expansion';
 import { validateStaffSchedule } from '../simulation/staffSchedules';
 import {
@@ -614,6 +617,15 @@ function reduceGameAction(state, action) {
         ...state,
         restaurant: { ...state.restaurant, openHour, closeHour },
       };
+    }
+    case 'SET_WALK_IN_LIMIT': {
+      if (!Number.isInteger(action.limit)
+        || action.limit < WALK_IN_PARTY_LIMIT_MIN
+        || action.limit > WALK_IN_PARTY_LIMIT_MAX
+        || !state.restaurant || typeof state.restaurant !== 'object'
+        || Array.isArray(state.restaurant)) return state;
+      if (state.restaurant.walkInLimit === action.limit) return state;
+      return { ...state, restaurant: { ...state.restaurant, walkInLimit: action.limit } };
     }
     case 'SET_WALK_INS_PAUSED': {
       if (typeof action.paused !== 'boolean') return state;

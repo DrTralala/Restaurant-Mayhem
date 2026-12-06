@@ -2469,9 +2469,9 @@ it('keeps resize subscriptions stable across equal fresh history and draws lates
   expect(calls.texts.slice(-2).map(call => call.text)).toEqual(['D1', 'D3']);
 });
 
-const QUEUE_ADMISSION_CAVEAT = 'The limit counts parties, not guests. '
-  + 'A full queue blocks new walk-ins and scheduled party admission; '
-  + 'free slots do not guarantee an arrival or a seat.';
+const QUEUE_ADMISSION_CAVEAT = 'The walk-in limit counts waiting parties, not guests. '
+  + 'Walk-ins stop at that limit or the global eight-party ceiling; scheduled bookings use '
+  + 'only the global ceiling. Lowering the limit never removes waiting parties.';
 
 function queueParties(count, membersPerParty = 1) {
   return Array.from({ length: count }, (_, index) => ({
@@ -2498,6 +2498,44 @@ it('shows queue admission slots and remaining slots below capacity', () => {
   expect(within(section).getByText(QUEUE_ADMISSION_CAVEAT)).toBeInTheDocument();
   expect(section.querySelector('[aria-live], [role="status"]')).toBeNull();
   expect(mockUseDispatch).not.toHaveBeenCalled();
+});
+
+it('shows and updates the walk-in party limit independently of the global queue ceiling', () => {
+  mockUseGameState.mockReturnValue({
+    ...baseState,
+    restaurant: { ...baseState.restaurant, walkInLimit: 3 },
+    queue: queueParties(3, 2),
+  });
+  render(<StatsPanel />);
+
+  const section = serviceNowSection();
+  const limit = within(section).getByRole('combobox', { name: 'Walk-in party limit' });
+  expect(limit).toHaveValue('3');
+  expect(within(section).getByText('Queue admission slots: 3 / 8 parties')).toBeInTheDocument();
+  expect(within(section).getByText('Walk-in admission slots: 3 / 3 parties')).toBeInTheDocument();
+  expect(within(section).getByText('Walk-in slots remaining: 0')).toBeInTheDocument();
+  expect(within(section).getByText('Walk-in party limit reached.')).toBeInTheDocument();
+  expect(within(section).getByText(QUEUE_ADMISSION_CAVEAT)).toBeInTheDocument();
+
+  fireEvent.change(limit, { target: { value: '4' } });
+
+  expect(mockUseDispatch).toHaveBeenCalledWith({ type: 'SET_WALK_IN_LIMIT', limit: 4 });
+});
+
+it('reports when the queue exceeds a reduced walk-in limit without evicting parties', () => {
+  const queue = queueParties(4);
+  mockUseGameState.mockReturnValue({
+    ...baseState,
+    restaurant: { ...baseState.restaurant, walkInLimit: 3 },
+    queue,
+  });
+  render(<StatsPanel />);
+
+  const section = serviceNowSection();
+  expect(within(section).getByText('Walk-in admission slots: 4 / 3 parties')).toBeInTheDocument();
+  expect(within(section).getByText('Walk-in slots remaining: 0')).toBeInTheDocument();
+  expect(within(section).getByText('Walk-in party limit reached.')).toBeInTheDocument();
+  expect(within(section).getByText('Entry queue: 4 parties · 4 guests')).toBeInTheDocument();
 });
 
 it('counts empty party records at exact capacity and shows zero remaining', () => {

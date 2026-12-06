@@ -609,6 +609,62 @@ describe('walk-in pause', () => {
   });
 });
 
+describe('walk-in party limit', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('blocks walk-ins at the party limit and resumes them when queue space opens', () => {
+    const queue = Array.from({ length: 3 }, (_, partyIndex) => ({
+      partyId: `limit-party-${partyIndex + 1}`,
+      members: Array.from({ length: 2 }, (_, memberIndex) => ({
+        id: `limit-party-${partyIndex + 1}-member-${memberIndex + 1}`,
+        partyId: `limit-party-${partyIndex + 1}`,
+        state: 'queued',
+      })),
+    }));
+    const state = {
+      ...baseState,
+      queue,
+      restaurant: { ...baseState.restaurant, walkInLimit: 3 },
+    };
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0);
+
+    const atLimit = spawnCustomers(state, 60);
+    expect(atLimit.queue).toHaveLength(3);
+    expect(atLimit.queue.reduce((sum, party) => sum + party.members.length, 0)).toBe(6);
+    expect(random).not.toHaveBeenCalled();
+
+    const belowLimit = spawnCustomers({ ...state, queue: atLimit.queue.slice(1) }, 60);
+    expect(belowLimit.queue).toHaveLength(3);
+    expect(random).toHaveBeenCalled();
+  });
+
+  it('admits an otherwise eligible booking at the walk-in limit', () => {
+    const queue = Array.from({ length: 3 }, (_, index) => ({
+      partyId: `waiting-${index + 1}`,
+      members: [{ id: `waiting-${index + 1}-guest`, partyId: `waiting-${index + 1}`, state: 'queued' }],
+    }));
+    const state = {
+      ...baseState,
+      queue,
+      restaurant: { ...baseState.restaurant, walkInLimit: 3 },
+    };
+    const booking = {
+      instanceId: 'booking-1', partyId: 'booked-party', partyType: 'solo',
+      arrivalAt: baseState.restaurant.gameTime,
+      members: [{
+        id: 'booked-guest', serviceContractGuestId: 'booking-guest', archetype: 'regular',
+        gender: 'female', spendingTier: 'value', spendingBudget: 20,
+      }],
+    };
+
+    const result = admitScheduledServiceParty(state, booking);
+
+    expect(result).toMatchObject({ admitted: true, reason: null });
+    expect(result.state.queue).toHaveLength(4);
+    expect(result.state.queue.at(-1).partyId).toBe('booked-party');
+  });
+});
+
 function movementState(overrides = {}) {
   return {
     ...baseState,

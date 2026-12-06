@@ -9,7 +9,10 @@ import { getFoodDeadlineSummary, getFoodServiceTriage } from './foodDeadlineSumm
 import { getKitchenBlockerSummary } from './kitchenBlockerSummary';
 import { getDailyPayroll, isRestaurantOpen } from '../simulation/clock';
 import { DIRT_REPUTATION_THRESHOLD, getDirtReputationLossPerMinute } from '../simulation/dirt';
-import { getQueuePartyCount, QUEUE_PARTY_CAPACITY } from '../simulation/customerQueue';
+import {
+  getQueuePartyCount, getWalkInPartyLimit, QUEUE_PARTY_CAPACITY,
+  WALK_IN_PARTY_LIMIT_MAX, WALK_IN_PARTY_LIMIT_MIN,
+} from '../simulation/customerQueue';
 import { getRevenueChart } from './revenueChart';
 import { getRecentFinanceSummary } from './recentFinanceSummary';
 import { getPartyReviewDayTrend } from './partyReviewTrend';
@@ -111,6 +114,8 @@ export default function StatsPanel({ onLocateTable, locateDisabled = false, loca
   const cleanup = getCleanupSummary(state);
   const queuePartyCount = getQueuePartyCount(state.queue);
   const remainingPartySlots = Math.max(0, QUEUE_PARTY_CAPACITY - queuePartyCount);
+  const walkInPartyLimit = getWalkInPartyLimit(state.restaurant);
+  const remainingWalkInSlots = Math.max(0, walkInPartyLimit - queuePartyCount);
   const queuePatience = getQueuePatienceSummary(state);
   const foodDeadline = getFoodDeadlineSummary(state);
   const foodTriage = getFoodServiceTriage(state);
@@ -347,9 +352,34 @@ export default function StatsPanel({ onLocateTable, locateDisabled = false, loca
           {queuePartyCount >= QUEUE_PARTY_CAPACITY && (
             <div>Queue admission capacity reached.</div>
           )}
+          <div>Walk-in admission slots: {queuePartyCount} / {walkInPartyLimit} parties</div>
+          <div>Walk-in slots remaining: {remainingWalkInSlots}</div>
+          {queuePartyCount >= walkInPartyLimit && (
+            <div>Walk-in party limit reached.</div>
+          )}
+          <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+            Walk-in party limit
+            <select
+              aria-label="Walk-in party limit"
+              value={walkInPartyLimit}
+              disabled={careerDecisionPending}
+              onChange={event => {
+                if (careerDecisionPending) return;
+                dispatch({ type: 'SET_WALK_IN_LIMIT', limit: Number(event.target.value) });
+              }}
+              style={{ ...TYPOGRAPHY.control, padding: '4px 6px' }}
+            >
+              {Array.from(
+                { length: WALK_IN_PARTY_LIMIT_MAX - WALK_IN_PARTY_LIMIT_MIN + 1 },
+                (_, index) => index + WALK_IN_PARTY_LIMIT_MIN,
+              ).map(limit => (
+                <option key={limit} value={limit}>{limit} {limit === 1 ? 'party' : 'parties'}</option>
+              ))}
+            </select>
+          </label>
         </div>
         <p style={{ ...TYPOGRAPHY.secondary, color: '#888', marginTop: 8 }}>
-          The limit counts parties, not guests. A full queue blocks new walk-ins and scheduled party admission; free slots do not guarantee an arrival or a seat.
+          The walk-in limit counts waiting parties, not guests. Walk-ins stop at that limit or the global eight-party ceiling; scheduled bookings use only the global ceiling. Lowering the limit never removes waiting parties.
         </p>
         <h5 style={{ ...TYPOGRAPHY.secondary, margin: '10px 0 8px' }}>Queue patience</h5>
         {queuePatience.length === 0 ? <p style={TYPOGRAPHY.secondary}>No parties waiting.</p> : (

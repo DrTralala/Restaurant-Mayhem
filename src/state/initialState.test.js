@@ -16,6 +16,10 @@ describe('createInitialState', () => {
     expect(createInitialState().restaurant.reputation).toBe(1.0);
   });
 
+  it('starts with a walk-in party limit of eight', () => {
+    expect(createInitialState().restaurant.walkInLimit).toBe(8);
+  });
+
   it('uses ordinary four-seat tables without adding starter furniture', () => {
     const state = createInitialState();
     expect(state.tables.map(table => table.seats)).toEqual([4, 4, 4, 4]);

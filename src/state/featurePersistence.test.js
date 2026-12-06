@@ -792,6 +792,33 @@ describe('strict feature persistence', () => {
     },
   );
 
+  it('persists the walk-in party limit and defaults older saves to eight', () => {
+    const fresh = createInitialState();
+    expect(fresh.restaurant.walkInLimit).toBe(8);
+
+    const legacy = structuredClone(fresh);
+    delete legacy.restaurant.walkInLimit;
+    expect(hydrateState(legacy, createInitialState()).restaurant.walkInLimit).toBe(8);
+
+    const raw = createInitialState();
+    raw.restaurant = { ...raw.restaurant, walkInLimit: 3 };
+    expect(() => validateSavedState(raw)).not.toThrow();
+    expect(saveState(raw)).toBe(true);
+    expect(loadState().restaurant.walkInLimit).toBe(3);
+    expect(hydrateState(loadState(), createInitialState()).restaurant.walkInLimit).toBe(3);
+  });
+
+  it.each([0, 9, 1.5, -1, null, '3'])('rejects malformed persisted walk-in limit %s', walkInLimit => {
+    const raw = createInitialState();
+    raw.restaurant = { ...raw.restaurant, walkInLimit };
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    expect(() => validateSavedState(raw)).toThrow(/walkInLimit/);
+    expect(() => hydrateState(raw, createInitialState())).toThrow(/walkInLimit/);
+    localStorage.setItem('restaurant-sim-save', JSON.stringify(raw));
+    expect(loadState()).toBeNull();
+  });
+
   it('round-trips optional rest amenity preferences without adding a default field', () => {
     const fresh = createInitialState();
     expect(fresh.staff[0]).not.toHaveProperty('restAmenityPreference');

@@ -4,6 +4,7 @@ import { MILESTONES } from '../data/milestones';
 import { createMovementCoordinator } from '../simulation/navigation/coordinator';
 import { createStaffDutyDefaults } from '../simulation/staffSchedules';
 import { DEFAULT_OPERATING_HOURS } from '../simulation/clock';
+import { WALK_IN_PARTY_LIMIT_MAX } from '../simulation/customerQueue';
 import { allocateStaffPositions } from '../simulation/navigation/staffAllocation';
 import { SAVE_VERSION } from './saveVersion';
 import { createCookbookState } from '../simulation/cookbook';
@@ -28,6 +29,7 @@ export function createInitialState() {
       totalServed: 0,
       openHour: DEFAULT_OPERATING_HOURS.openHour,
       closeHour: DEFAULT_OPERATING_HOURS.closeHour,
+      walkInLimit: WALK_IN_PARTY_LIMIT_MAX,
       expansionLevel: 1,
     },
     highTopCounters: [],

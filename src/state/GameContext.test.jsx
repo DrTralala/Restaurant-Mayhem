@@ -117,6 +117,47 @@ describe('GameProvider operating-hours actions', () => {
   });
 });
 
+describe('walk-in party limit action', () => {
+  it.each([1, 3])('accepts the valid limit %s', limit => {
+    const initial = createInitialState();
+
+    const next = gameReducer(initial, { type: 'SET_WALK_IN_LIMIT', limit });
+
+    expect(next.restaurant.walkInLimit).toBe(limit);
+    expect(next).not.toBe(initial);
+  });
+
+  it('does not replace state when the valid limit is unchanged', () => {
+    const initial = createInitialState();
+
+    expect(gameReducer(initial, { type: 'SET_WALK_IN_LIMIT', limit: 8 })).toBe(initial);
+  });
+
+  it('keeps already waiting parties when the limit is reduced below the queue', () => {
+    const queue = Array.from({ length: 4 }, (_, index) => ({
+      partyId: `p${index + 1}`,
+      members: [{ id: `guest-${index + 1}`, state: 'queued' }],
+    }));
+    const initial = { ...createInitialState(), queue };
+
+    const next = gameReducer(initial, { type: 'SET_WALK_IN_LIMIT', limit: 3 });
+
+    expect(next.restaurant.walkInLimit).toBe(3);
+    expect(next.queue).toBe(queue);
+    expect(next.queue).toHaveLength(4);
+  });
+
+  it.each([0, 9, 1.5, -1, null, '3', NaN, undefined])(
+    'rejects the invalid limit %s without changing state', limit => {
+      const initial = createInitialState();
+
+      const next = gameReducer(initial, { type: 'SET_WALK_IN_LIMIT', limit });
+
+      expect(next).toBe(initial);
+    },
+  );
+});
+
 describe('GameProvider walk-in pause action', () => {
   beforeEach(() => localStorage.clear());
 
