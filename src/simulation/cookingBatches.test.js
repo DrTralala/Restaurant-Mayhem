@@ -113,6 +113,168 @@ describe('cooking batches', () => {
     });
   });
 
+  it('holds a lone ticket without reserving its station or ticket, then starts FIFO when a pair arrives', () => {
+    const initial = kitchenState({
+      skill: 5,
+      gameTime: 100,
+      customers: [waitingCustomer('c1', 10)],
+      serviceItems: [orderedDish('i1', 'c1')],
+    });
+    const state = {
+      ...initial,
+      cookingBatches: [],
+      staff: initial.staff.map(worker => ({ ...worker, dishBatchMode: 'wait-for-pair' })),
+    };
+
+    const waiting = updateStaff(state, { gameDt: 0, movementDt: 0 });
+
+    expect(waiting.cookingBatches).toEqual([]);
+    expect(waiting.staff[0]).toMatchObject({
+      task: null,
+      dishBatchWait: { serviceItemId: 'i1', startedAt: 100 },
+    });
+    expect(waiting.serviceItems[0]).toMatchObject({
+      id: 'i1', state: 'ordered', stationId: null, assignedStaffId: null,
+    });
+    expect(waiting.kitchenStations).toBe(state.kitchenStations);
+
+    const pairedStart = withAuthoredDishOrderSnapshots({
+      ...waiting,
+      restaurant: { ...waiting.restaurant, gameTime: 110 },
+      customers: [...waiting.customers, waitingCustomer('c2', 20)],
+      serviceItems: [...waiting.serviceItems, orderedDish('i2', 'c2')],
+    });
+    const paired = updateStaff(pairedStart, { gameDt: 0, movementDt: 0 });
+
+    expect(paired.cookingBatches[0].serviceItemIds).toEqual(['i1', 'i2']);
+    expect(paired.staff[0]).not.toHaveProperty('dishBatchWait');
+  });
+
+  it('keeps the original wait age across ticks and starts a lone batch at the 30-second hold limit', () => {
+    const initial = kitchenState({
+      skill: 5,
+      gameTime: 100,
+      customers: [waitingCustomer('c1', 10)],
+      serviceItems: [orderedDish('i1', 'c1')],
+    });
+    const state = {
+      ...initial,
+      cookingBatches: [],
+      staff: initial.staff.map(worker => ({ ...worker, dishBatchMode: 'wait-for-pair' })),
+    };
+    const waiting = updateStaff(state, { gameDt: 0, movementDt: 0 });
+    const stillWaiting = updateStaff({
+      ...waiting,
+      restaurant: { ...waiting.restaurant, gameTime: 129 },
+    }, { gameDt: 0, movementDt: 0 });
+
+    expect(stillWaiting.cookingBatches).toEqual([]);
+    expect(stillWaiting.staff[0].dishBatchWait)
+      .toEqual({ serviceItemId: 'i1', startedAt: 100 });
+
+    const released = updateStaff({
+      ...stillWaiting,
+      restaurant: { ...stillWaiting.restaurant, gameTime: 130 },
+    }, { gameDt: 0, movementDt: 0 });
+
+    expect(released.cookingBatches[0].serviceItemIds).toEqual(['i1']);
+    expect(released.staff[0]).not.toHaveProperty('dishBatchWait');
+  });
+
+  it('keeps immediate start as the default for a cook without a saved choice', () => {
+    const initial = kitchenState({
+      skill: 5,
+      customers: [waitingCustomer('c1', 10)],
+      serviceItems: [orderedDish('i1', 'c1')],
+    });
+    const state = { ...initial, cookingBatches: [] };
+
+    const result = updateStaff(state, { gameDt: 0, movementDt: 0 });
+
+    expect(result.cookingBatches[0].serviceItemIds).toEqual(['i1']);
+    expect(result.staff[0]).not.toHaveProperty('dishBatchWait');
+  });
+
+  it('does not let a lone wait-mode cook reserve another cook\'s ticket or station', () => {
+    const initial = kitchenState({
+      skill: 5,
+      customers: [waitingCustomer('c1', 10)],
+      serviceItems: [orderedDish('i1', 'c1')],
+    });
+    const state = {
+      ...initial,
+      cookingBatches: [],
+      staff: [
+        { id: 'cook-a', role: 'cook', skill: 5, morale: 50, x: 80, y: 160,
+          task: null, dishBatchMode: 'wait-for-pair' },
+        { id: 'cook-b', role: 'cook', skill: 5, morale: 50, x: 280, y: 160, task: null },
+      ],
+    };
+
+    const result = updateStaff(state, { gameDt: 0, movementDt: 0 });
+
+    expect(result.cookingBatches).toHaveLength(1);
+    expect(result.cookingBatches[0]).toMatchObject({ cookId: 'cook-b', serviceItemIds: ['i1'] });
+    expect(result.serviceItems[0]).toMatchObject({ assignedStaffId: 'cook-b', state: 'ordered' });
+    expect(result.staff.find(worker => worker.id === 'cook-a')).not.toHaveProperty('dishBatchWait');
+  });
+
+  it('keeps later station-specific work behind an older lone wait-mode ticket', () => {
+    const initial = kitchenState({
+      skill: 5,
+      gameTime: 100,
+      customers: [
+        waitingCustomer('c1', 10),
+        { ...waitingCustomer('c2', 20), dishId: 'vegetables' },
+      ],
+      serviceItems: [orderedDish('i1', 'c1', 'toast'), orderedDish('i2', 'c2', 'vegetables')],
+      dishes: [
+        { id: 'toast', cookbookId: 'toast' },
+        { id: 'vegetables', cookbookId: 'roast-vegetables' },
+      ],
+      equipment: [
+        { id: 'eq1', owned: true, speedMultiplier: 1 },
+        { id: 'eq2', owned: true, speedMultiplier: 1 },
+      ],
+      kitchenStations: [
+        { id: 'k1', equipmentId: 'eq1', x: 100, y: 120 },
+        { id: 'k2', equipmentId: 'eq2', x: 300, y: 120 },
+      ],
+    });
+    const state = {
+      ...initial,
+      cookingBatches: [],
+      staff: initial.staff.map(worker => ({ ...worker, dishBatchMode: 'wait-for-pair' })),
+    };
+
+    const waiting = updateStaff(state, { gameDt: 0, movementDt: 0 });
+
+    expect(waiting.cookingBatches).toEqual([]);
+    expect(waiting.staff[0]).toMatchObject({
+      task: null, dishBatchWait: { serviceItemId: 'i1', startedAt: 100 },
+    });
+    expect(waiting.serviceItems.map(item => [item.id, item.state, item.assignedStaffId]))
+      .toEqual([['i1', 'ordered', null], ['i2', 'ordered', null]]);
+  });
+
+  it('starts immediately when a cook selects pair waiting without two-item capacity', () => {
+    const initial = kitchenState({
+      skill: 3,
+      customers: [waitingCustomer('c1', 10)],
+      serviceItems: [orderedDish('i1', 'c1')],
+    });
+    const state = {
+      ...initial,
+      cookingBatches: [],
+      staff: initial.staff.map(worker => ({ ...worker, dishBatchMode: 'wait-for-pair' })),
+    };
+
+    const result = updateStaff(state, { gameDt: 0, movementDt: 0 });
+
+    expect(result.cookingBatches[0].serviceItemIds).toEqual(['i1']);
+    expect(result.staff[0]).not.toHaveProperty('dishBatchWait');
+  });
+
   it('rushes a marked eligible dish to the front of a new batch and clears it on reservation', () => {
     const customers = [
       waitingCustomer('c1', 10),

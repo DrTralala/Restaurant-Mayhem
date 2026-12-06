@@ -43,6 +43,7 @@ import { isStaffTaskRoleAllowed } from './taskRoles';
 import { canDeliverFoodItem, markFoodDelivered } from './foodPatience';
 import {
   completeCookingBatchItem,
+  COOKING_BATCH_WAIT_LIMIT_SECONDS,
   createCookingBatch,
   getBatchServiceItemIds,
   getCookingBatch,
@@ -634,10 +635,26 @@ function recoverCarriedItemsForCustomer(serviceItems, customerId) {
   return { carriedIds, recoveredItems };
 }
 
+function clearDishBatchWait(worker) {
+  if (!Object.hasOwn(worker || {}, 'dishBatchWait')) return worker;
+  const { dishBatchWait: _dishBatchWait, ...withoutWait } = worker;
+  return withoutWait;
+}
+
+function setDishBatchWait(worker, serviceItemId, startedAt) {
+  const wait = worker.dishBatchWait;
+  if (sameId(wait?.serviceItemId, serviceItemId) && wait?.startedAt === startedAt) return worker;
+  return {
+    ...clearNavigationGoal(worker),
+    dishBatchWait: { serviceItemId, startedAt },
+  };
+}
+
 function assignTask({ state, staff, allStaff, customers, queue, tables, serviceItems,
   claimedCustomerIds, claimedOrderTableIds,
   claimedServiceItemIds, claimedTableIds, claimedDirtIds }) {
   if (!isStaffWorkEligible(staff, state.restaurant?.gameTime)) return null;
+  const originalStaff = staff;
   const cashierStation = staff.role === 'waiter'
     ? getAssignedCashierStation(state.cashierStations, staff.id)
     : null;
@@ -898,6 +915,17 @@ function assignTask({ state, staff, allStaff, customers, queue, tables, serviceI
           || String(left.item.id).localeCompare(String(right.item.id));
       });
 
+    const canWaitForPair = staff.dishBatchMode === 'wait-for-pair'
+      && getCookingBatchCapacity(staff) >= 2;
+    const firstPreparation = preparationCandidates[0]?.item;
+    const currentWait = staff.dishBatchWait;
+    if (currentWait && (!canWaitForPair
+      || !firstPreparation || firstPreparation.kind !== 'dish'
+      || !sameId(currentWait.serviceItemId, firstPreparation.id)
+      || !Number.isFinite(currentWait.startedAt) || currentWait.startedAt < 0)) {
+      staff = clearDishBatchWait(staff);
+    }
+
     for (const { item: pending } of preparationCandidates) {
       if (pending.kind === 'drink') {
         const customer = customers.find(candidate => candidate.id === pending.customerId);
@@ -953,6 +981,8 @@ function assignTask({ state, staff, allStaff, customers, queue, tables, serviceI
       const orderedStations = preferredStation
         ? [preferredStation, ...stations.filter(station => station !== preferredStation)]
         : stations;
+      let selectedCandidate = null;
+      let loneCandidate = null;
       for (const station of orderedStations) {
         if (!dish
           || !requiredEquipmentOwned
@@ -969,43 +999,70 @@ function assignTask({ state, staff, allStaff, customers, queue, tables, serviceI
           rushedDish?.id,
         );
         if (batchItems.length === 0) continue;
-        const batchState = createCookingBatch(
-          { ...state, serviceItems },
-          {
-            cookId: staff.id,
-            stationId: station.id,
-            serviceItemIds: batchItems.map(item => item.id),
-          },
-        );
-        const batch = batchState.cookingBatches.at(-1);
-        const batchIds = new Set(batchItems.map(item => item.id));
-        const reservedServiceItems = serviceItems.map(item => batchIds.has(item.id)
-          ? {
-            ...item,
-            batchId: batch.id,
-            stationId: station.id,
-            assignedStaffId: staff.id,
-          }
-          : item);
-        const task = {
-          type: 'prepare_dish',
-          batchId: batch.id,
-          serviceItemId: batchItems[0].id,
-          serviceItemIds: batchItems.map(item => item.id),
-          stationId: station.id,
-        };
-        return {
-          staff: setNavigationGoal({ ...staff, task }, target.goal),
-          serviceItems: reservedServiceItems,
-          cookingBatches: batchState.cookingBatches,
-          claimedServiceItemIds: batchItems.map(item => item.id),
-          acceptedRush: rushedDish && batchIds.has(rushedDish.id) ? rushedDish : null,
-        };
+        const candidate = { station, target, batchItems };
+        if (canWaitForPair && !sameId(rushedDish?.id, pending.id) && batchItems.length === 1) {
+          loneCandidate ||= candidate;
+          continue;
+        }
+        selectedCandidate = candidate;
+        break;
       }
+      selectedCandidate ||= loneCandidate;
+      if (!selectedCandidate) continue;
+
+      const isRushedTicket = sameId(rushedDish?.id, pending.id);
+      if (canWaitForPair && !isRushedTicket && selectedCandidate.batchItems.length === 1) {
+        const now = state.restaurant?.gameTime;
+        const waitStartedAt = sameId(staff.dishBatchWait?.serviceItemId, pending.id)
+          && Number.isFinite(staff.dishBatchWait?.startedAt)
+          ? staff.dishBatchWait.startedAt
+          : Number.isFinite(now) ? now : 0;
+        if (!Number.isFinite(now) || now - waitStartedAt < COOKING_BATCH_WAIT_LIMIT_SECONDS) {
+          // Keep the wait cook-local; do not claim the ticket or station.
+          return { staff: setDishBatchWait(staff, pending.id, waitStartedAt) };
+        }
+      }
+
+      const batchItems = selectedCandidate.batchItems;
+      const station = selectedCandidate.station;
+      const target = selectedCandidate.target;
+      const staffForBatch = clearDishBatchWait(staff);
+      const batchState = createCookingBatch(
+        { ...state, serviceItems },
+        {
+          cookId: staffForBatch.id,
+          stationId: station.id,
+          serviceItemIds: batchItems.map(item => item.id),
+        },
+      );
+      const batch = batchState.cookingBatches.at(-1);
+      const batchIds = new Set(batchItems.map(item => item.id));
+      const reservedServiceItems = serviceItems.map(item => batchIds.has(item.id)
+        ? {
+          ...item,
+          batchId: batch.id,
+          stationId: station.id,
+          assignedStaffId: staffForBatch.id,
+        }
+        : item);
+      const task = {
+        type: 'prepare_dish',
+        batchId: batch.id,
+        serviceItemId: batchItems[0].id,
+        serviceItemIds: batchItems.map(item => item.id),
+        stationId: station.id,
+      };
+      return {
+        staff: setNavigationGoal({ ...staffForBatch, task }, target.goal),
+        serviceItems: reservedServiceItems,
+        cookingBatches: batchState.cookingBatches,
+        claimedServiceItemIds: batchItems.map(item => item.id),
+        acceptedRush: rushedDish && batchIds.has(rushedDish.id) ? rushedDish : null,
+      };
     }
   }
 
-  return null;
+  return staff === originalStaff ? null : { staff };
 }
 
 function canDeliverServiceItem(staff, item, customer, table, now = null) {
@@ -3846,6 +3903,24 @@ export function resolveStaffAfterMovement(state, gameDt, statuses = new Map()) {
       if (result.claimedDirtId) claimedDirtIds.add(result.claimedDirtId);
     }
   }
+
+  // Another cook may have claimed a waiting ticket later in this same pass.
+  // Such a wait is not a reservation and must not survive as a stale reference.
+  staff = staff.map(worker => {
+    const wait = worker.dishBatchWait;
+    if (!wait) return worker;
+    const item = serviceItems.find(candidate => sameId(candidate.id, wait.serviceItemId));
+    const customer = customers.find(candidate => sameId(candidate.id, item?.customerId));
+    const stillEligible = worker.role === 'cook'
+      && worker.dishBatchMode === 'wait-for-pair'
+      && getCookingBatchCapacity(worker) >= 2
+      && isStaffWorkEligible(worker, restaurant?.gameTime)
+      && item?.kind === 'dish' && item.state === 'ordered'
+      && item.assignedStaffId == null && item.batchId == null
+      && ![...claimedServiceItemIds].some(id => sameId(id, item.id))
+      && customer?.state !== 'leaving' && customer?.foodOutcome !== 'cancelled';
+    return stillEligible ? worker : clearDishBatchWait(worker);
+  });
 
   serviceItems = serviceItems.map(item => {
     const carrier = staff.find(candidate => workerOwnsItem(candidate, item.id));

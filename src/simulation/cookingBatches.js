@@ -10,6 +10,9 @@ const BATCH_ITEM_STATES = new Set(['ordered', 'preparing', 'ready', 'carried']);
 const COMPLETED_BATCH_ITEM_STATES = new Set(['on_service', 'delivered']);
 const PHYSICAL_BATCH_ITEM_STATES = new Set(['ready', 'carried', 'on_service', 'delivered']);
 
+/** A pair-waiting cook releases a lone ticket after this much in-game time. */
+export const COOKING_BATCH_WAIT_LIMIT_SECONDS = 30;
+
 function sameId(left, right) {
   return left != null && right != null && String(left) === String(right);
 }

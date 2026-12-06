@@ -18,6 +18,7 @@ import { getStaffTrainingPreview } from './staffTrainingPreview';
 import { getNextScheduledDutyChange } from './staffSchedulePreview';
 import CashierAssignments from './CashierAssignments';
 import { STAFF_CLEANING_FOCUS_OPTIONS } from '../simulation/cleaningFocus';
+import { COOKING_BATCH_WAIT_LIMIT_SECONDS, getCookingBatchCapacity } from '../simulation/cookingBatches';
 import { STAFF_SCHEDULE_DAY_SECONDS } from '../simulation/staffSchedules';
 import {
   getStaffAmenityDefinition,
@@ -421,6 +422,10 @@ export default function StaffPanel({ onLocateStaff, locateDisabled = false, loca
         const unavailablePreferredStation = preferredStationId !== '' && !hasPreferredStation;
         const preferredStationIdControl = `${bonusExplanationId}-preferred-station-${index}`;
         const preferredStationDescriptionId = `${preferredStationIdControl}-description`;
+        const dishBatchModeControl = `${bonusExplanationId}-dish-batch-${index}`;
+        const dishBatchModeDescriptionId = `${dishBatchModeControl}-description`;
+        const dishBatchMode = s.dishBatchMode === 'wait-for-pair' ? 'wait-for-pair' : 'immediate';
+        const canWaitForPair = getCookingBatchCapacity(s) >= 2;
         const restPreference = STAFF_REST_AMENITY_PREFERENCES.includes(s.restAmenityPreference)
           ? s.restAmenityPreference : 'automatic';
         const cleaningFocus = STAFF_CLEANING_FOCUS_OPTIONS.some(option => option.value === s.cleaningFocus)
@@ -515,6 +520,7 @@ export default function StaffPanel({ onLocateStaff, locateDisabled = false, loca
             </div>
           )}
           {s.role === 'cook' && (
+            <>
             <div style={{ margin: '6px 0' }}>
               <label htmlFor={preferredStationIdControl} style={{ ...TYPOGRAPHY.secondary, display: 'block', marginBottom: 4 }}>
                 Preferred food station
@@ -557,6 +563,35 @@ export default function StaffPanel({ onLocateStaff, locateDisabled = false, loca
                 Applies to new food batches only, not drinks or active work. If this station is busy, incompatible or its route is blocked, another compatible station remains eligible; this is not a reservation.
               </p>
             </div>
+            <div style={{ margin: '6px 0' }}>
+              <label htmlFor={dishBatchModeControl} style={{ ...TYPOGRAPHY.secondary, display: 'block', marginBottom: 4 }}>
+                Dish batching preference
+              </label>
+              <select
+                id={dishBatchModeControl}
+                value={dishBatchMode}
+                disabled={decisionPending}
+                aria-label={`Dish batching preference for ${s.name}`}
+                aria-describedby={dishBatchModeDescriptionId}
+                onChange={event => {
+                  if (decisionRef.current) return;
+                  dispatch({
+                    type: 'SET_STAFF_DISH_BATCH_MODE', id: s.id, mode: event.target.value,
+                  });
+                }}
+                style={{ ...TYPOGRAPHY.control, background: '#111', color: '#ccc', border: '1px solid #555', borderRadius: 4, padding: '4px 6px' }}
+              >
+                <option value="immediate">Start immediately</option>
+                <option value="wait-for-pair">Wait briefly for a compatible pair</option>
+              </select>
+              <p id={dishBatchModeDescriptionId} style={{ ...TYPOGRAPHY.secondary, color: '#8fa4c8', margin: '4px 0 0' }}>
+                {canWaitForPair
+                  ? `Waits up to ${COOKING_BATCH_WAIT_LIMIT_SECONDS} in-game seconds for a compatible second dish. `
+                  : 'Waiting takes effect once this cook can carry two dishes (skill 5); until then, dishes start immediately. '}
+                Does not reserve a ticket or station; a player rush starts immediately, and food deadlines and cancellations still apply.
+              </p>
+            </div>
+            </>
           )}
           {trainingPreview && (
             <div style={{ ...TYPOGRAPHY.secondary, margin: '4px 0' }}>

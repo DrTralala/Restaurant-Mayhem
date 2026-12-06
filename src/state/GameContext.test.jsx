@@ -1951,6 +1951,70 @@ describe('staff preferred kitchen station', () => {
   });
 });
 
+describe('staff dish batching preference', () => {
+  it('stores a per-cook choice without interrupting work and clears a deferral when returning to immediate', () => {
+    const initial = createInitialState();
+    const cook = initial.staff.find(worker => worker.role === 'cook');
+    const task = { type: 'prepare_dish', serviceItemId: 'active-dish', stationId: 'k1' };
+    const state = {
+      ...initial,
+      staff: initial.staff.map(worker => worker.id === cook.id
+        ? {
+          ...worker,
+          dishBatchWait: { serviceItemId: 'waiting-dish', startedAt: 100 },
+          task,
+        }
+        : worker),
+    };
+
+    const waiting = gameReducer(state, {
+      type: 'SET_STAFF_DISH_BATCH_MODE', id: cook.id, mode: 'wait-for-pair',
+    });
+    const waitingCook = waiting.staff.find(worker => worker.id === cook.id);
+    expect(waitingCook.dishBatchMode).toBe('wait-for-pair');
+    expect(waitingCook.dishBatchWait).toEqual({ serviceItemId: 'waiting-dish', startedAt: 100 });
+    expect(waitingCook.task).toBe(task);
+    expect(waiting.staff.find(worker => worker.role === 'waiter'))
+      .toBe(state.staff.find(worker => worker.role === 'waiter'));
+
+    const immediate = gameReducer(waiting, {
+      type: 'SET_STAFF_DISH_BATCH_MODE', id: cook.id, mode: 'immediate',
+    });
+    expect(immediate.staff.find(worker => worker.id === cook.id)).toMatchObject({
+      dishBatchMode: 'immediate', task,
+    });
+    expect(immediate.staff.find(worker => worker.id === cook.id)).not.toHaveProperty('dishBatchWait');
+  });
+
+  it.each([
+    ['missing worker ID', { mode: 'wait-for-pair' }],
+    ['unknown worker ID', { id: 'missing-cook', mode: 'wait-for-pair' }],
+    ['invalid worker ID', { id: -1, mode: 'wait-for-pair' }],
+    ['missing mode', { id: 'starter-cook' }],
+    ['invalid mode', { id: 'starter-cook', mode: 'never' }],
+    ['non-cook target', { id: 'starter-waiter', mode: 'wait-for-pair' }],
+  ])('ignores a %s', (_label, fields) => {
+    const state = createInitialState();
+
+    expect(gameReducer(state, { type: 'SET_STAFF_DISH_BATCH_MODE', ...fields })).toBe(state);
+  });
+
+  it('rejects ambiguous worker IDs and changes while a career decision is pending', () => {
+    const initial = createInitialState();
+    const cook = initial.staff.find(worker => worker.role === 'cook');
+    const duplicate = { ...initial, staff: [...initial.staff, { ...cook }] };
+
+    expect(gameReducer(duplicate, {
+      type: 'SET_STAFF_DISH_BATCH_MODE', id: cook.id, mode: 'wait-for-pair',
+    })).toBe(duplicate);
+
+    const pending = { ...initial, careerRun: { needsDecision: true } };
+    expect(gameReducer(pending, {
+      type: 'SET_STAFF_DISH_BATCH_MODE', id: cook.id, mode: 'wait-for-pair',
+    })).toBe(pending);
+  });
+});
+
 describe('GameProvider authoritative placement actions', () => {
   beforeEach(() => localStorage.clear());
 

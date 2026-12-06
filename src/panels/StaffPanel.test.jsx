@@ -281,6 +281,52 @@ describe('StaffPanel', () => {
     expect(updated).toHaveFocus();
   });
 
+  it('offers a per-cook dish batching choice and reflects the saved selection', () => {
+    let state = makeState({
+      staff: [
+        { id: 's1', name: 'Marco', role: 'cook', skill: 5, morale: 80, salary: 200 },
+        { id: 's2', name: 'Anna', role: 'waiter', skill: 3, morale: 80, salary: 150 },
+      ],
+    });
+    useGameState.mockImplementation(() => state);
+    const dispatch = vi.fn();
+    useDispatch.mockReturnValue(dispatch);
+
+    const { rerender } = render(<StaffPanel />);
+    const card = getStaffCard('s1');
+    const preference = within(card).getByRole('combobox', {
+      name: 'Dish batching preference for Marco',
+    });
+
+    expect(preference).toHaveValue('immediate');
+    expect(within(preference).getAllByRole('option').map(option => option.textContent))
+      .toEqual(['Start immediately', 'Wait briefly for a compatible pair']);
+    expect(within(card).getByText(/does not reserve a ticket or station/i)).toBeVisible();
+    expect(within(getStaffCard('s2')).queryByRole('combobox', {
+      name: 'Dish batching preference for Anna',
+    })).not.toBeInTheDocument();
+
+    preference.focus();
+    fireEvent.change(preference, { target: { value: 'wait-for-pair' } });
+    expect(dispatch).toHaveBeenCalledWith({
+      type: 'SET_STAFF_DISH_BATCH_MODE', id: 's1', mode: 'wait-for-pair',
+    });
+
+    state = {
+      ...state,
+      staff: state.staff.map(worker => worker.id === 's1'
+        ? { ...worker, dishBatchMode: 'wait-for-pair' }
+        : worker),
+    };
+    rerender(<StaffPanel />);
+    const updated = within(getStaffCard('s1')).getByRole('combobox', {
+      name: 'Dish batching preference for Marco',
+    });
+    expect(updated).toBe(preference);
+    expect(updated).toHaveValue('wait-for-pair');
+    expect(updated).toHaveFocus();
+  });
+
   it('shows and clears an unavailable cook station, and guards the selector during career decisions', () => {
     let state = makeState({
       staff: [{

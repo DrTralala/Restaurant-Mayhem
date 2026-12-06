@@ -585,6 +585,7 @@ function placeItem(state, action) {
 const GameContext = createContext(null);
 const DispatchContext = createContext(null);
 const STAFF_REST_AMENITY_PREFERENCES = new Set(STAFF_REST_AMENITY_PREFERENCE_VALUES);
+const STAFF_DISH_BATCH_MODES = new Set(['immediate', 'wait-for-pair']);
 const SEATING_POLICIES = new Set(['automatic', 'best-fit']);
 
 function reduceGameAction(state, action) {
@@ -890,6 +891,30 @@ function reduceGameAction(state, action) {
           : candidate),
       };
     }
+    case 'SET_STAFF_DISH_BATCH_MODE': {
+      const validId = (typeof action.id === 'string' && action.id.length > 0)
+        || (Number.isSafeInteger(action.id) && action.id >= 0);
+      if (!validId || !STAFF_DISH_BATCH_MODES.has(action.mode) || !Array.isArray(state.staff)) {
+        return state;
+      }
+      const matches = state.staff.filter(worker => sameId(worker?.id, action.id));
+      if (matches.length !== 1 || matches[0].role !== 'cook') return state;
+      const worker = matches[0];
+      if ((worker.dishBatchMode ?? 'immediate') === action.mode
+        && (action.mode !== 'immediate' || !Object.hasOwn(worker, 'dishBatchWait'))) return state;
+
+      return {
+        ...state,
+        staff: state.staff.map(candidate => {
+          if (candidate !== worker) return candidate;
+          const { dishBatchWait: _dishBatchWait, ...withoutWait } = candidate;
+          return {
+            ...(action.mode === 'immediate' ? withoutWait : candidate),
+            dishBatchMode: action.mode,
+          };
+        }),
+      };
+    }
     case 'FIRE_STAFF': {
       const fired = state.staff.find(staff => staff.id === action.id);
       if (!fired) return state;
@@ -1171,7 +1196,8 @@ export function gameReducer(state, action) {
     || action.type === 'RESUME_ALL_MENU_ITEMS'
     || action.type === 'SET_STAFF_REST_AMENITY_PREFERENCE'
     || action.type === 'SET_STAFF_CLEANING_FOCUS'
-    || action.type === 'SET_STAFF_PREFERRED_STATION') return candidate;
+    || action.type === 'SET_STAFF_PREFERRED_STATION'
+    || action.type === 'SET_STAFF_DISH_BATCH_MODE') return candidate;
   if (candidate.dishes !== state.dishes) {
     candidate = {
       ...candidate,

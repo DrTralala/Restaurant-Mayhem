@@ -16,6 +16,7 @@ import { findAvailableServiceSlot } from '../simulation/serviceItems';
 import { validateSavedState } from './saveValidation';
 import { createCookbookState, createDishOrderSnapshot, getResolvedDish } from '../simulation/cookbook';
 import { createServiceContractsState } from '../simulation/serviceContracts';
+import { gameReducer } from './GameContext';
 
 beforeEach(() => {
   localStorage.clear();
@@ -34,6 +35,24 @@ it('normalises legacy two-seat tables regardless of ID without changing their ot
   expect(hydrated.chairs).toEqual(saved.chairs);
   expect(saved.tables[0].seats).toBe(2);
   expect(hydrateState(hydrated, fresh).tables).toEqual(hydrated.tables);
+});
+
+it('persists a cook\'s dish batching preference through a save and hydrate cycle', () => {
+  const initial = createInitialState();
+  const cook = initial.staff.find(worker => worker.role === 'cook');
+  const configured = gameReducer(initial, {
+    type: 'SET_STAFF_DISH_BATCH_MODE', id: cook.id, mode: 'wait-for-pair',
+  });
+
+  expect(configured.staff.find(worker => worker.id === cook.id).dishBatchMode)
+    .toBe('wait-for-pair');
+  expect(saveState(configured)).toBe(true);
+
+  const loaded = loadStateResult();
+  expect(loaded.reason).toBeNull();
+  const hydrated = hydrateState(loaded.state, createInitialState());
+  expect(hydrated.staff.find(worker => worker.id === cook.id).dishBatchMode)
+    .toBe('wait-for-pair');
 });
 
 it('hydrates a partly delivered order into independent consumption without timing pending food', () => {

@@ -31,6 +31,7 @@ import { matchesRushTicket } from '../simulation/rushReceipt';
 const STAFF_ROLES = new Set(['cook', 'waiter', 'janitor']);
 const STAFF_DUTIES = new Set(['work', 'rest', 'pto']);
 const STAFF_REST_AMENITY_PREFERENCES = new Set(STAFF_REST_AMENITY_PREFERENCE_VALUES);
+const STAFF_DISH_BATCH_MODES = new Set(['immediate', 'wait-for-pair']);
 const REST_AMENITY_TYPES = new Set(STAFF_REST_AMENITY_TYPES);
 const SEATING_POLICIES = new Set(['automatic', 'best-fit']);
 const STAFF_DUTY_PHASES = new Set([
@@ -574,6 +575,22 @@ function validatePtoSession(worker, path) {
   }
 }
 
+function validateDishBatchWait(worker, path) {
+  if (!has(worker, 'dishBatchWait')) return;
+  const wait = worker.dishBatchWait;
+  const waitPath = `${path}.dishBatchWait`;
+  if (worker.role !== 'cook' || worker.dishBatchMode !== 'wait-for-pair') {
+    fail(waitPath, 'requires a cook using wait-for-pair mode');
+  }
+  validateObject(wait, waitPath);
+  if (Object.keys(wait).length !== 2
+    || !['serviceItemId', 'startedAt'].every(key => has(wait, key))) {
+    fail(waitPath, 'must contain exactly serviceItemId and startedAt');
+  }
+  validateId(wait.serviceItemId, `${waitPath}.serviceItemId`);
+  validateFinite(wait.startedAt, `${waitPath}.startedAt`, { minimum: 0 });
+}
+
 function validateAmenityUse(worker, path) {
   if (!has(worker, 'amenityUse') || worker.amenityUse == null) return;
   const use = worker.amenityUse;
@@ -617,6 +634,10 @@ function validateStaff(staff) {
     validateOptionalFinite(worker, 'morale', path, { minimum: 0, maximum: 100 });
     validateOptionalFinite(worker, 'salary', path, { minimum: 0 });
     validateOptionalEnum(worker, 'restAmenityPreference', path, STAFF_REST_AMENITY_PREFERENCES);
+    validateOptionalEnum(worker, 'dishBatchMode', path, STAFF_DISH_BATCH_MODES);
+    if (has(worker, 'dishBatchMode') && worker.role !== 'cook') {
+      fail(`${path}.dishBatchMode`, 'is only allowed for cooks');
+    }
     validateOptionalEnum(worker, 'effectiveDuty', path, STAFF_DUTIES, { nullable: true });
     validateOptionalEnum(worker, 'dutyPhase', path, STAFF_DUTY_PHASES, { nullable: true });
     validateOptionalEnum(worker, 'activityPhase', path, STAFF_ACTIVITY_PHASES, { nullable: true });
@@ -642,6 +663,7 @@ function validateStaff(staff) {
       fail(`${path}.preferredStationId`, 'non-null preferred station is only allowed for cooks');
     }
     validateTask(worker.task, `${path}.task`, worker.role);
+    validateDishBatchWait(worker, path);
     validateAmenityUse(worker, path);
     validatePtoSession(worker, path);
     validateMovementResidency(worker, path);
