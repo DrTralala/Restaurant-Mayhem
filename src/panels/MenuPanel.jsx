@@ -398,6 +398,7 @@ export default function MenuPanel({ readOnly = false }) {
               state, kind: 'dish', id: dish.id, name: dish.name, price,
               currentGrossPer100: analysis.expectedGrossPer100,
               currentAffordabilityByTier: analysis.affordabilityByTier,
+              currentAnalysis: analysis,
             })}
             renderControlRow={(priceInput, priceSuggestion) => (
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
@@ -534,6 +535,7 @@ export default function MenuPanel({ readOnly = false }) {
                     state, kind: 'drink', id: resolvedDrink.id, name: resolvedDrink.name,
                     price, currentGrossPer100: analysis.expectedGrossPer100,
                     currentAffordabilityByTier: analysis.affordabilityByTier,
+                    currentAnalysis: analysis,
                   })}
                   renderControlRow={priceInput => (
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>

@@ -1,6 +1,10 @@
 import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { getMenuAnalysis } from '../simulation/menuEconomy';
+import { getResolvedDrink } from '../data/drinks';
+import {
+  getExpectedDrinkPreparationMinutesPer100,
+  getMenuAnalysis,
+} from '../simulation/menuEconomy';
 import { withOwnedAuthoredDishes } from '../simulation/menuTestFixtures';
 import MenuPricePreview, { createMenuPricePreviewPresentation } from './MenuPricePreview';
 
@@ -125,6 +129,67 @@ describe('MenuPricePreview', () => {
       { tier: 'Value', dishCurrent: '0%', dishDraft: '0%', anyOrderCurrent: '90.3%', anyOrderDraft: '87.1%' },
       { tier: 'Premium', dishCurrent: '0%', dishDraft: '0%', anyOrderCurrent: '100%', anyOrderDraft: '100%' },
     ]);
+  });
+
+  it('shows model-based drink prep minutes beside retained gross without mutating the preview state', () => {
+    const state = withOwnedAuthoredDishes({
+      restaurant: { reputation: 3 },
+      dishes: [],
+      unlockedDrinkIds: ['iced-tea', 'premium-lemonade'],
+      drinkOverrides: {},
+    });
+    const before = structuredClone(state);
+    const currentAnalysis = getMenuAnalysis(state);
+    const draftAnalysis = getMenuAnalysis(state, {
+      kind: 'drink', id: 'iced-tea', price: 100,
+    });
+    const drinks = [...new Set(state.unlockedDrinkIds)]
+      .map(id => getResolvedDrink(state, id)).filter(Boolean);
+    const currentMinutes = getExpectedDrinkPreparationMinutesPer100(
+      drinks, currentAnalysis.demandProbabilities.drinks,
+    );
+    const draftMinutes = getExpectedDrinkPreparationMinutesPer100(
+      drinks, draftAnalysis.demandProbabilities.drinks,
+    );
+    const change = draftMinutes - currentMinutes;
+    const roundedChange = Number(change.toFixed(1));
+    const signedChange = `${roundedChange > 0 ? '+' : ''}${roundedChange.toFixed(1)}`;
+    const presentation = createMenuPricePreviewPresentation({
+      state, kind: 'drink', id: 'iced-tea', name: 'Iced Tea', price: 100,
+      currentGrossPer100: currentAnalysis.expectedGrossPer100,
+      currentAffordabilityByTier: currentAnalysis.affordabilityByTier,
+      currentAnalysis,
+    });
+    render(<MenuPricePreview presentation={presentation} />);
+
+    const preview = screen.getByRole('group', { name: 'Price preview for Iced Tea' });
+    expect(within(preview).getByLabelText(
+      'Current expected whole-menu gross per 100 hypothetical walk-in guests',
+    )).toHaveTextContent(`$${currentAnalysis.expectedGrossPer100.toFixed(2)}`);
+    expect(within(preview).getByLabelText(
+      'Draft expected whole-menu gross per 100 hypothetical walk-in guests',
+    )).toHaveTextContent(`$${draftAnalysis.expectedGrossPer100.toFixed(2)}`);
+    expect(draftMinutes).not.toBe(currentMinutes);
+    expect(within(preview).getByText(
+      `Expected base drink preparation per 100 hypothetical walk-ins: ${currentMinutes.toFixed(1)} → ${draftMinutes.toFixed(1)} minutes (${signedChange} minutes)`,
+    )).toBeInTheDocument();
+    expect(within(preview).getByText(
+      'Base preparation work only, not an actual wait; staffing and realised sales are excluded.',
+    )).toBeInTheDocument();
+    expect(state).toEqual(before);
+  });
+
+  it('shows a zero-minute change when the drink price leaves the order mix unchanged', () => {
+    const currentAnalysis = getMenuAnalysis(menu);
+    const presentation = createMenuPricePreviewPresentation({
+      state: menu, kind: 'drink', id: 'water', name: 'Water', price: 8,
+      currentGrossPer100: currentAnalysis.expectedGrossPer100,
+      currentAnalysis,
+    });
+    render(<MenuPricePreview presentation={presentation} />);
+
+    expect(screen.getByText(/Expected base drink preparation per 100 hypothetical walk-ins: .* → .* minutes \(0\.0 minutes\)/))
+      .toBeInTheDocument();
   });
 
   it('keeps a suspended item out of both current and draft whole-menu gross', () => {

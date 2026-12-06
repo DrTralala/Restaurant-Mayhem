@@ -1,5 +1,9 @@
-import { getMenuAnalysis } from '../simulation/menuEconomy';
+import {
+  getExpectedDrinkPreparationMinutesPer100,
+  getMenuAnalysis,
+} from '../simulation/menuEconomy';
 import { getResolvedDish } from '../simulation/cookbook';
+import { getResolvedDrink } from '../data/drinks';
 import { getDishPricing } from '../simulation/dishPricing';
 import { TYPOGRAPHY } from '../typography';
 
@@ -24,11 +28,32 @@ function formatCoverage(share) {
 
 export function createMenuPricePreviewPresentation({
   state, kind, id, name, price, currentGrossPer100, currentAffordabilityByTier,
+  currentAnalysis,
 }) {
+  const baselineAnalysis = currentAnalysis ?? getMenuAnalysis(state);
   const draftAnalysis = getMenuAnalysis(state, { kind, id, price });
-  const currentTiers = currentAffordabilityByTier ?? getMenuAnalysis(state).affordabilityByTier;
+  const currentTiers = currentAffordabilityByTier ?? baselineAnalysis.affordabilityByTier;
   const dish = kind === 'dish' ? getResolvedDish(state, id) : null;
   const pricing = dish ? getDishPricing(dish.cookbookId, dish.quality) : null;
+  const drinkPreparation = kind === 'drink'
+    ? (() => {
+      const drinks = [...new Set(state?.unlockedDrinkIds || [])]
+        .map(drinkId => getResolvedDrink(state, drinkId)).filter(Boolean);
+      const currentMinutes = getExpectedDrinkPreparationMinutesPer100(
+        drinks, baselineAnalysis.demandProbabilities.drinks,
+      );
+      const draftMinutes = getExpectedDrinkPreparationMinutesPer100(
+        drinks, draftAnalysis.demandProbabilities.drinks,
+      );
+      const change = draftMinutes - currentMinutes;
+      const roundedChange = Number(change.toFixed(1));
+      const signedChange = `${roundedChange > 0 ? '+' : ''}${roundedChange.toFixed(1)}`;
+      return {
+        line: `Expected base drink preparation per 100 hypothetical walk-ins: ${currentMinutes.toFixed(1)} → ${draftMinutes.toFixed(1)} minutes (${signedChange} minutes)`,
+        caveat: 'Base preparation work only, not an actual wait; staffing and realised sales are excluded.',
+      };
+    })()
+    : null;
   const affordabilityRows = Object.entries(TIER_LABELS).map(([tier, label]) => ({
     tier: label,
     dishCurrent: formatCoverage(currentTiers[tier].dishShare),
@@ -48,6 +73,8 @@ export function createMenuPricePreviewPresentation({
       ? `Reference value ${formatGross(pricing.referenceValue)} · Allowed price $${pricing.minPrice}–$${pricing.maxPrice}`
       : null,
     pricingCaveat: pricing ? ABOVE_REFERENCE_CAVEAT : null,
+    drinkPreparationLine: drinkPreparation?.line ?? null,
+    drinkPreparationCaveat: drinkPreparation?.caveat ?? null,
     affordabilityHeading: AFFORDABILITY_HEADING,
     affordabilityRows,
     affordabilityCaveat: AFFORDABILITY_CAVEAT,
@@ -104,6 +131,16 @@ export default function MenuPricePreview({ presentation, inactive = false }) {
         Draft:{' '}
         <output aria-label={presentation.draftLabel}>{presentation.draftAmount}</output>
       </p>
+      {presentation.drinkPreparationLine && (
+        <p style={{ ...TYPOGRAPHY.secondary, margin: '0 0 2px' }}>
+          {presentation.drinkPreparationLine}
+        </p>
+      )}
+      {presentation.drinkPreparationCaveat && (
+        <p style={{ ...TYPOGRAPHY.secondary, margin: '0 0 2px' }}>
+          {presentation.drinkPreparationCaveat}
+        </p>
+      )}
       <p style={{ ...TYPOGRAPHY.secondary, margin: '0 0 2px' }}>
         {presentation.affordabilityHeading}
       </p>

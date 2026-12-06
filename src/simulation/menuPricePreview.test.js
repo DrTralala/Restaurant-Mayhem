@@ -1,7 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import { estimateMenuDemand, getMenuAnalysis } from './menuEconomy';
+import {
+  estimateMenuDemand,
+  getExpectedDrinkPreparationMinutesPer100,
+  getMenuAnalysis,
+} from './menuEconomy';
 import { withOwnedAuthoredDishes } from './menuTestFixtures';
 import { getCookbookRecipe } from '../data/cookbook';
+import { getResolvedDrink } from '../data/drinks';
 
 const REFERENCE_TIERS = Object.freeze([
   { name: 'budget', minimum: 6, maximum: 18 },
@@ -115,6 +120,25 @@ function deepFreeze(value) {
 }
 
 describe('whole-menu gross price preview', () => {
+  it('compares expected drink preparation work for a ten-order mix shift', () => {
+    const drinks = [
+      { id: 'iced-tea', prepTime: 90 },
+      { id: 'premium-lemonade', prepTime: 180 },
+    ];
+    const icedTeaOrders = new Map([['iced-tea', 0.1], ['premium-lemonade', 0]]);
+    const lemonadeOrders = new Map([['iced-tea', 0], ['premium-lemonade', 0.1]]);
+
+    const icedTeaMinutes = getExpectedDrinkPreparationMinutesPer100(drinks, icedTeaOrders);
+    const lemonadeMinutes = getExpectedDrinkPreparationMinutesPer100(drinks, lemonadeOrders);
+    const unchangedMinutes = getExpectedDrinkPreparationMinutesPer100(
+      drinks, new Map(icedTeaOrders),
+    );
+
+    expect(lemonadeMinutes - icedTeaMinutes).toBe(15);
+    expect(unchangedMinutes - icedTeaMinutes).toBe(0);
+    expect(icedTeaMinutes - lemonadeMinutes).toBe(-15);
+  });
+
   it('adds a dish price override without changing the source state', () => {
     const state = withOwnedAuthoredDishes({
       restaurant: { reputation: 1 },
@@ -223,13 +247,28 @@ describe('whole-menu gross price preview', () => {
 
     try {
       expect(Number.isInteger(ordinaryGross)).toBe(false);
-      expect(getMenuAnalysis(state).expectedGrossPer100).toBeCloseTo(ordinaryGross, 12);
+      const currentAnalysis = getMenuAnalysis(state);
+      const drinkPriceAnalysis = getMenuAnalysis(state, {
+        kind: 'drink', id: 'water', price: 17,
+      });
+      const availableDrinks = [...new Set(state.unlockedDrinkIds)]
+        .map(id => getResolvedDrink(state, id)).filter(Boolean);
+      const currentDrinkPreparation = getExpectedDrinkPreparationMinutesPer100(
+        availableDrinks, currentAnalysis.demandProbabilities.drinks,
+      );
+      const draftDrinkPreparation = getExpectedDrinkPreparationMinutesPer100(
+        availableDrinks, drinkPriceAnalysis.demandProbabilities.drinks,
+      );
+
+      expect(currentAnalysis.expectedGrossPer100).toBeCloseTo(ordinaryGross, 12);
+      expect(Number.isFinite(currentDrinkPreparation)).toBe(true);
+      expect(Number.isFinite(draftDrinkPreparation)).toBe(true);
+      expect(drinkPriceAnalysis.demandProbabilities.drinks)
+        .not.toEqual(currentAnalysis.demandProbabilities.drinks);
+      expect(drinkPriceAnalysis.expectedGrossPer100).toBeCloseTo(expectedDrinkPriceGross, 12);
       expect(getMenuAnalysis(state, {
         kind: 'dish', id: 'toast-menu-id', price: 20,
       }).expectedGrossPer100).toBeCloseTo(expectedDishPriceGross, 12);
-      expect(getMenuAnalysis(state, {
-        kind: 'drink', id: 'water', price: 17,
-      }).expectedGrossPer100).toBeCloseTo(expectedDrinkPriceGross, 12);
       expect(getMenuAnalysis(state, {
         kind: 'dish', id: 'suspended-dish', price: 50,
       }).expectedGrossPer100).toBeCloseTo(ordinaryGross, 12);

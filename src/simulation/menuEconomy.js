@@ -397,6 +397,19 @@ export function getMenuAffordabilitySummary(state) {
   return { dishShare, anyOrderShare };
 }
 
+/** Convert per-walk-in drink order probabilities and base prep seconds to work minutes per 100 walk-ins. */
+export function getExpectedDrinkPreparationMinutesPer100(drinks, drinkDemandProbabilities) {
+  if (!Array.isArray(drinks) || !(drinkDemandProbabilities instanceof Map)) return 0;
+  const expectedSecondsPerWalkIn = drinks.reduce((total, drink) => {
+    const probability = drinkDemandProbabilities.get(drink.id);
+    return Number.isFinite(probability) && probability > 0
+      && Number.isFinite(drink.prepTime) && drink.prepTime >= 0
+      ? total + probability * drink.prepTime
+      : total;
+  }, 0);
+  return expectedSecondsPerWalkIn * 100 / 60;
+}
+
 export function getMenuAnalysis(state, priceOverride = null) {
   const baskets = buildMenuBaskets(state, undefined, priceOverride);
   const { demand, demandProbabilities, expectedGrossPer100 } = estimateDemandFromBaskets(state, baskets);

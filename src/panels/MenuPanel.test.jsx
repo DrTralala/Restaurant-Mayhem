@@ -1446,6 +1446,7 @@ describe('MenuPanel drinks', () => {
 
     it('previews cookbook dishes and resolved drinks locally, dispatching only on commit', () => {
       const state = pricedMenu();
+      useGameState.mockReturnValue(state);
       const dispatch = vi.fn();
       useDispatch.mockReturnValue(dispatch);
       render(<MenuPanel />);
@@ -1472,10 +1473,17 @@ describe('MenuPanel drinks', () => {
       expect(dispatch).not.toHaveBeenCalled();
       const waterPreview = screen.getByRole('group', { name: 'Price preview for Water' });
       expect(within(waterPreview).getByText(/Draft price: \$11/)).toBeInTheDocument();
+      expect(within(waterPreview).getByText(
+        /Expected base drink preparation per 100 hypothetical walk-ins: .* → .* minutes \([+-]?\d+\.\d minutes\)/,
+      )).toBeInTheDocument();
+      expect(within(waterPreview).getByText(
+        'Base preparation work only, not an actual wait; staffing and realised sales are excluded.',
+      )).toBeInTheDocument();
       expect(within(waterPreview).getByLabelText('Draft expected whole-menu gross per 100 hypothetical walk-in guests'))
         .toHaveTextContent(`$${getMenuAnalysis(state, {
           kind: 'drink', id: 'water', price: 11,
         }).expectedGrossPer100.toFixed(2)}`);
+      expect(state.drinkOverrides.water.price).toBe(8);
 
       fireEvent.keyDown(waterInput, { key: 'Enter' });
 
