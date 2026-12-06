@@ -114,6 +114,7 @@ export default function StatsPanel({ onLocateTable, locateDisabled = false, loca
   const queuePatience = getQueuePatienceSummary(state);
   const foodDeadline = getFoodDeadlineSummary(state);
   const foodTriage = getFoodServiceTriage(state);
+  const lastRush = state.restaurant?.lastRush;
   const rushedDish = state.restaurant?.rushedDishId == null
     ? null
     : getRushableDish(state, state.restaurant.rushedDishId);
@@ -477,6 +478,15 @@ export default function StatsPanel({ onLocateTable, locateDisabled = false, loca
             >
               Cancel rush
             </button>
+          </section>
+        )}
+        {lastRush && (
+          <section aria-label="Last rush" style={{ ...statBox, marginBottom: 12 }}>
+            <h5 style={{ ...TYPOGRAPHY.secondary, margin: '0 0 2px' }}>Last rush</h5>
+            <div role="status">
+              {formatFoodTarget({ customerId: lastRush.customerId, dishId: lastRush.menuItemId })}
+              {' — '}{({ accepted: 'Accepted by cook', served: 'Served', expired: 'Expired' })[lastRush.status]}
+            </div>
           </section>
         )}
         {foodDeadline.pendingCount === 0 ? (

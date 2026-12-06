@@ -76,6 +76,7 @@ import { commitPaidVisit, getCheckoutBill } from './paidVisits';
 import { buildPaymentReceipt } from './paymentReceipt';
 import { getDishForServiceItem } from './cookbook';
 import { getRushableDish } from './dishRush';
+import { resolveRushReceipt } from './rushReceipt';
 import { isCareerDecisionPending } from './careerRun';
 import { getDishwasherStats } from './dishwasherProgression';
 import { findPreparationTarget, isAtPreparationPosition } from './preparationPosition';
@@ -998,8 +999,7 @@ function assignTask({ state, staff, allStaff, customers, queue, tables, serviceI
           serviceItems: reservedServiceItems,
           cookingBatches: batchState.cookingBatches,
           claimedServiceItemIds: batchItems.map(item => item.id),
-          rushedDishIdClaimed: batchItems.some(item =>
-            sameId(item.id, state.restaurant?.rushedDishId)),
+          acceptedRush: rushedDish && batchIds.has(rushedDish.id) ? rushedDish : null,
         };
       }
     }
@@ -2631,6 +2631,7 @@ function resolveTask({
         state.staff,
       ),
       queue, tables, serviceItems: started.serviceItems,
+      restaurant: resolveRushReceipt(state.restaurant, item, 'served'),
       customers: customers.map(candidate => candidate.id === customer.id
         ? started.customer
         : candidate),
@@ -3824,9 +3825,12 @@ export function resolveStaffAfterMovement(state, gameDt, statuses = new Map()) {
       if (result.tables) tables = result.tables;
       if (result.serviceItems) serviceItems = result.serviceItems;
       if (result.cookingBatches) cookingBatches = result.cookingBatches;
-      if (result.rushedDishIdClaimed && restaurant?.rushedDishId != null) {
+      if (result.acceptedRush) {
+        const { id: serviceItemId, customerId, menuItemId } = result.acceptedRush;
         const { rushedDishId: _rushedDishId, ...withoutRushedDish } = restaurant;
-        restaurant = withoutRushedDish;
+        restaurant = { ...withoutRushedDish, lastRush: {
+          serviceItemId, customerId, menuItemId, status: 'accepted',
+        } };
       }
       if (Object.hasOwn(result, 'queueAdmissionGate')) {
         queueAdmissionGate = result.queueAdmissionGate;

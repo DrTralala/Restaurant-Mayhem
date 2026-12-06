@@ -94,12 +94,18 @@ function runService(state) {
   const outcomeTimes = new Map();
   const paidVisits = new Map();
   const deliveredItemIds = new Set();
+  const rushChanges = [];
 
   vi.spyOn(Math, 'random').mockReturnValue(0.5);
 
   for (let tick = 0; tick < 1500; tick += 1) {
     state = runTick(state, { gameDt: GAME_STEP, movementDt: GAME_STEP / 60 });
     if (state.navigationFault) break;
+    const receipt = state.restaurant.lastRush;
+    const previous = rushChanges.at(-1)?.receipt;
+    if (receipt && (receipt.status !== previous?.status || receipt.serviceItemId !== previous?.serviceItemId)) {
+      rushChanges.push({ receipt, time: state.restaurant.gameTime });
+    }
 
     for (const customer of state.customers) {
       if (['delivered', 'cancelled'].includes(customer.foodOutcome)) {
@@ -127,6 +133,7 @@ function runService(state) {
     outcomeTimes: Object.fromEntries(outcomeTimes),
     paidVisits: Object.fromEntries(paidVisits),
     deliveredItemIds: [...deliveredItemIds],
+    rushChanges,
   };
 }
 
@@ -154,6 +161,14 @@ describe('dish rush real service trade-off', () => {
 
     const ordinary = runService(ordinaryStart);
     const rushed = runService(rushedStart);
+    expect(ordinary.rushChanges).toEqual([]);
+    expect(rushed.rushChanges.map(change => change.receipt)).toEqual(
+      ['accepted', 'served'].map(status => ({
+        serviceItemId: cTicketId, customerId: 'C', menuItemId: 'starter-toast', status,
+      })),
+    );
+    expect(rushed.rushChanges[1].time).toBe(rushed.outcomeTimes.C);
+    expect(rushed.rushChanges[0].time).toBeLessThan(rushed.outcomeTimes.C);
 
     expect(ordinary.state.navigationFault).toBeFalsy();
     expect(rushed.state.navigationFault).toBeFalsy();
@@ -200,4 +215,32 @@ describe('dish rush real service trade-off', () => {
       expect(run.state.cookbook.entries.toast.paidPortions).toBe(2);
     }
   }, 30000);
+
+  it('reports expiry when a guest runs out of patience after the cook accepts their rush', () => {
+    const start = createServiceScenario();
+    const guest = start.customers.find(c => c.id === 'C');
+    guest.foodPatienceBudget = 10;
+    guest.foodDeadlineAt = guest.foodOrderedAt + guest.foodPatienceBudget;
+    const run = runService(gameReducer(start, {
+      type: 'SET_RUSH_DISH', serviceItemId: guest.dishOrderSnapshot.serviceItemId,
+    }));
+    expect(run.foodOutcomes.C).toBe('cancelled');
+    expect(run.rushChanges.map(change => change.receipt.status)).toEqual(['accepted', 'expired']);
+    expect(run.rushChanges[1].time).toBe(guest.foodDeadlineAt);
+  });
+
+  it('replaces the previous receipt on acceptance, not selection or cancellation', () => {
+    const start = createServiceScenario();
+    const [a, , c] = start.serviceItems;
+    const previous = { serviceItemId: a.id, customerId: a.customerId, menuItemId: a.menuItemId, status: 'accepted' };
+    start.restaurant.lastRush = previous;
+    const select = (state, id) => gameReducer(state, { type: 'SET_RUSH_DISH', serviceItemId: id });
+    const selected = select(start, c.id);
+    expect(selected.restaurant.lastRush).toEqual(previous);
+    expect(select(selected, null).restaurant.lastRush).toEqual(previous);
+    const run = runService(selected);
+    expect(run.rushChanges.map(({ receipt }) => [receipt.serviceItemId, receipt.status]))
+      .toEqual([[c.id, 'accepted'], [c.id, 'served']]);
+    expect(run.rushChanges[1].time).toBe(run.outcomeTimes.C);
+  });
 });

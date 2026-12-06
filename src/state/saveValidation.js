@@ -23,6 +23,7 @@ import { getOrderSnapshotSubtotal } from '../simulation/menuEconomy';
 import { STAFF_CLEANING_FOCUS_VALUES } from '../simulation/cleaningFocus';
 import { getDrink } from '../data/drinks';
 import { getRushableDish } from '../simulation/dishRush';
+import { matchesRushTicket } from '../simulation/rushReceipt';
 
 const STAFF_ROLES = new Set(['cook', 'waiter', 'janitor']);
 const STAFF_DUTIES = new Set(['work', 'rest', 'pto']);
@@ -477,6 +478,18 @@ function validateRestaurant(state) {
   validateSuspendedMenuIds(restaurant, 'suspendedDishIds');
   validateSuspendedMenuIds(restaurant, 'suspendedDrinkIds');
   validateMenuSalesThresholds(restaurant);
+  if (has(restaurant, 'lastRush')) {
+    const receipt = restaurant.lastRush;
+    const path = 'restaurant.lastRush';
+    validateObject(receipt, path);
+    for (const key of ['serviceItemId', 'customerId', 'menuItemId']) validateId(receipt[key], `${path}.${key}`);
+    if (!['accepted', 'served', 'expired'].includes(receipt.status)) fail(`${path}.status`, 'is unknown');
+    const tickets = (state.serviceItems || []).filter(item => String(item?.id) === String(receipt.serviceItemId));
+    if (tickets.length > 1 || (tickets.length && !matchesRushTicket(receipt, tickets[0]))) {
+      fail(path, 'conflicts with the recorded ticket');
+    }
+    if (receipt.status === 'accepted' && !tickets.length) fail(path, 'requires a live dish ticket');
+  }
   if (has(restaurant, 'featuredDishId')) {
     const id = restaurant.featuredDishId;
     if (typeof id !== 'string' || id.length === 0) {

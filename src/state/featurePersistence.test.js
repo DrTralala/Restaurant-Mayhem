@@ -1164,6 +1164,25 @@ describe('strict feature persistence', () => {
     expect(() => hydrateState(noLongerRushable, createInitialState())).toThrow(/restaurant\.rushedDishId/);
   });
 
+  it.each(['accepted', 'served', 'expired'])('round-trips a %s last rush', status => {
+    const raw = orderFixture();
+    const receipt = { serviceItemId: 'dish-1', customerId: 'guest', menuItemId: raw.dishes[0].id, status };
+    raw.restaurant.lastRush = receipt;
+    if (status === 'accepted') raw.serviceItems[0].state = 'ready';
+    else { raw.customers = []; raw.serviceItems = []; }
+    expect(saveState(raw)).toBe(true);
+    expect(hydrateState(loadState(), createInitialState()).restaurant.lastRush).toEqual(receipt);
+  });
+
+  it.each([{ customerId: 'wrong' }, { menuItemId: 'wrong' }, { serviceItemId: 'missing' },
+    { status: 'unknown' }, { customerId: null },
+  ])('rejects malformed rush receipts: %j', overrides => {
+    const raw = orderFixture();
+    raw.restaurant.lastRush = { serviceItemId: 'dish-1', customerId: 'guest',
+      menuItemId: raw.dishes[0].id, status: 'accepted', ...overrides };
+    expect(() => validateSavedState(raw)).toThrow(/restaurant\.lastRush/);
+  });
+
   it('rejects a persisted rush target already listed in an active batch even if the item mirror is stale', () => {
     const state = orderFixture();
     state.restaurant = { ...state.restaurant, rushedDishId: 'dish-1' };

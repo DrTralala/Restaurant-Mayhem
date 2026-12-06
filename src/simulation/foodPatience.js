@@ -1,4 +1,5 @@
 import { isCheckoutState } from './checkout';
+import { matchesRushTicket, resolveRushReceipt } from './rushReceipt';
 import {
   completeCookingBatchItem,
 } from './cookingBatches';
@@ -425,6 +426,10 @@ export function cancelCustomerFood(state, customerId, now, reason = 'food-patien
       ? { ...item, consumptionStartedAt: cancellationTime }
       : item);
   const nextState = { ...working, serviceItems: serviceItemsWithDrinkStart };
+  if (reason === 'food-patience-expired' && working.restaurant?.lastRush?.status === 'accepted') {
+    const ticket = ownedFood.find(item => matchesRushTicket(working.restaurant.lastRush, item));
+    if (ticket) nextState.restaurant = resolveRushReceipt(working.restaurant, ticket, 'expired');
+  }
   const removedFromWorldIds = new Set([...itemIds]
     .filter(id => !serviceItemsWithDrinkStart.some(item => sameId(item.id, id))));
   const requeuedForPickupIds = new Set(serviceItemsWithDrinkStart

@@ -1539,6 +1539,19 @@ it('shows the pending-food timing section with no recorded candidates', () => {
 });
 
 describe('dish rush controls in food triage', () => {
+  it.each([['accepted', 'Accepted by cook'], ['served', 'Served'], ['expired', 'Expired']])(
+    'shows a read-only last rush after the mark clears (%s)', (status, label) => {
+      const state = rushPanelState(0);
+      state.restaurant.lastRush = { serviceItemId: 'ticket-1', customerId: 'C', menuItemId: 'toast', status };
+      mockUseGameState.mockReturnValue(state);
+      render(<StatsPanel />);
+      const row = screen.getByRole('region', { name: 'Last rush' });
+      expect(row).toHaveTextContent('Guest C · Dish toast');
+      expect(row).toHaveTextContent(label);
+      expect(within(row).queryByRole('button')).not.toBeInTheDocument();
+      expect(screen.queryByRole('region', { name: 'Current dish rush' })).not.toBeInTheDocument();
+    },
+  );
   it('marks and replaces a rush target from eligible pending-dish rows', () => {
     mockUseGameState.mockReturnValue(rushPanelState());
     render(<StatsPanel />);
