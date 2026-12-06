@@ -23,11 +23,17 @@ import {
 import { secondsToGameTime } from '../simulation/clock';
 import { getCookbookEntryStatus, getNextCookbookDiscovery, getResolvedDish } from '../simulation/cookbook';
 import { isDishCompatibleWithStation } from '../simulation/cookingBatches';
+import {
+  getDishBacklogCap,
+  getDishOutstandingCount,
+  isDishBacklogCapReached,
+} from '../simulation/dishBacklog';
 import { TYPOGRAPHY } from '../typography';
 import RecipeCreator from './RecipeCreator';
 import CookbookPanel from './CookbookPanel';
 import MenuPriceInput from './MenuPriceInput';
 import MenuSalesThresholdInput from './MenuSalesThresholdInput';
+import DishBacklogCapInput from './DishBacklogCapInput';
 import { createMenuPricePreviewPresentation } from './MenuPricePreview';
 
 function formatCoverage(share) {
@@ -229,6 +235,7 @@ export default function MenuPanel({ readOnly = false }) {
       <p style={TYPOGRAPHY.secondary}>Cook seconds show base cooking work, not the complete wait time. Estimated walk-in demand and expected gross are forecasts, not guaranteed purchases.</p>
       <p style={TYPOGRAPHY.secondary}>Suspension affects new walk-in orders only. Booked contract guests can still order these items; orders already taken continue unchanged.</p>
       <p style={TYPOGRAPHY.secondary}>Daily paid-sales thresholds stop offering an item to new walk-ins after that many paid checkout lines. Booked contract guests can still order thresholded items, and their paid lines count toward the threshold. Paid-sales counts reset automatically each new game day; thresholds remain in place and apply again. Orders already in progress are not cancelled, so paid sales can exceed the threshold. Threshold settings do not change manual suspension.</p>
+      <p style={TYPOGRAPHY.secondary}>Backlog caps limit new walk-in dish orders, not drinks. The outstanding count includes each accepted dish portion until delivery or cancellation, including booked orders; booked contract orders bypass the cap. A cap does not cancel existing orders and is separate from manual suspension and daily paid-sales thresholds.</p>
       <p style={TYPOGRAPHY.secondary}>Paid today counts charged units from successful checkouts, including booked guests; free or cancelled lines do not count. It is not a demand percentage. Gross sales use recorded menu charges only, exclude tips and are not profit; legacy count-only data can show partial or unavailable gross. Sales from before this feature, including older saves, are not tracked, and removing a dish clears its paid count.</p>
       <p style={TYPOGRAPHY.secondary}>Equipment advice checks ownership and station compatibility, not access, workload or service completion.</p>
       <section aria-label="One-day foodie campaign" style={{ margin: '12px 0', padding: '8px', border: '1px solid #444', borderRadius: 4 }}>
@@ -352,6 +359,8 @@ export default function MenuPanel({ readOnly = false }) {
           ? Math.min(pricing.maxPrice, Math.floor(pricing.referenceValue))
           : null;
         const suspended = isMenuItemSuspended(state, 'dish', dish.id);
+        const outstandingPortions = getDishOutstandingCount(state, dish.id);
+        const backlogCap = getDishBacklogCap(state, dish.id);
         const hasCompatibleStation = (state.kitchenStations || []).some(station =>
           isDishCompatibleWithStation(state, dish, station));
         const equipmentName = EQUIPMENT.find(equipment =>
@@ -430,6 +439,18 @@ export default function MenuPanel({ readOnly = false }) {
             {' · '}
             <span>Paid today: {getMenuSalesCount(state, 'dish', dish.id)}</span>
           </div>
+          <div style={{ ...TYPOGRAPHY.secondary, marginBottom: 4 }}>
+            Outstanding portions: {outstandingPortions}
+          </div>
+          <DishBacklogCapInput
+            name={dish.name}
+            cap={backlogCap}
+            outstanding={outstandingPortions}
+            reached={isDishBacklogCapReached(state, dish.id)}
+            disabled={blocked}
+            onApply={cap => mutate({ type: 'SET_DISH_BACKLOG_CAP', id: dish.id, cap })}
+            onClear={() => mutate({ type: 'SET_DISH_BACKLOG_CAP', id: dish.id, cap: null })}
+          />
           <MenuSalesThresholdInput
             name={dish.name}
             threshold={getMenuItemSalesThreshold(state, 'dish', dish.id)}

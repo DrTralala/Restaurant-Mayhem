@@ -143,6 +143,45 @@ function setMenuItemSalesThreshold(state, kind, id, threshold) {
   return { ...state, restaurant: { ...restaurant, menuSalesThresholds } };
 }
 
+function hasUniqueDishBacklogCaps(caps) {
+  if (!Array.isArray(caps)) return false;
+  const seen = new Set();
+  for (const record of caps) {
+    if (record === null || typeof record !== 'object' || Array.isArray(record)
+      || Object.keys(record).length !== 2
+      || !Object.hasOwn(record, 'id') || !Object.hasOwn(record, 'cap')
+      || typeof record.id !== 'string' || record.id.length === 0
+      || !Number.isSafeInteger(record.cap) || record.cap <= 0
+      || seen.has(record.id)) return false;
+    seen.add(record.id);
+  }
+  return true;
+}
+
+function setDishBacklogCap(state, id, cap) {
+  if (typeof id !== 'string' || id.length === 0
+    || (cap !== null && (!Number.isSafeInteger(cap) || cap <= 0))) return state;
+  const restaurant = state?.restaurant;
+  if (!restaurant || typeof restaurant !== 'object' || Array.isArray(restaurant)) return state;
+  if (!Array.isArray(state.dishes)
+    || state.dishes.filter(dish => dish?.id === id).length !== 1) return state;
+
+  const hasCaps = Object.hasOwn(restaurant, 'dishBacklogCaps');
+  const current = hasCaps ? restaurant.dishBacklogCaps : [];
+  if (!hasUniqueDishBacklogCaps(current)) return state;
+  const index = current.findIndex(record => record.id === id);
+  if (cap === null && index < 0) return state;
+  if (cap !== null && index >= 0 && current[index].cap === cap) return state;
+
+  const dishBacklogCaps = cap === null
+    ? current.filter(record => record.id !== id)
+    : index < 0
+      ? [...current, { id, cap }]
+      : current.map((record, recordIndex) => recordIndex === index
+        ? { id, cap } : record);
+  return { ...state, restaurant: { ...restaurant, dishBacklogCaps } };
+}
+
 function setFeaturedDish(state, id) {
   const restaurant = state?.restaurant;
   if (!restaurant || typeof restaurant !== 'object' || Array.isArray(restaurant)) return state;
@@ -180,6 +219,7 @@ function clearRemovedDishPolicies(state, candidate, dishId) {
     && !(candidate.dishes || []).some(dish => dish.id === dishId);
   const suspendedDishIds = candidate.restaurant?.suspendedDishIds;
   const menuSalesThresholds = candidate.restaurant?.menuSalesThresholds;
+  const dishBacklogCaps = candidate.restaurant?.dishBacklogCaps;
   if (!removed) return candidate;
   const nextSuspendedDishIds = Array.isArray(suspendedDishIds)
     && suspendedDishIds.includes(dishId)
@@ -189,9 +229,14 @@ function clearRemovedDishPolicies(state, candidate, dishId) {
     && menuSalesThresholds.some(policy => policy?.kind === 'dish' && policy.id === dishId)
     ? menuSalesThresholds.filter(policy => !(policy?.kind === 'dish' && policy.id === dishId))
     : menuSalesThresholds;
+  const nextDishBacklogCaps = Array.isArray(dishBacklogCaps)
+    && dishBacklogCaps.some(policy => policy?.id === dishId)
+    ? dishBacklogCaps.filter(policy => policy?.id !== dishId)
+    : dishBacklogCaps;
   const clearFeaturedDish = candidate.restaurant?.featuredDishId === dishId;
   if (nextSuspendedDishIds === suspendedDishIds
     && nextMenuSalesThresholds === menuSalesThresholds
+    && nextDishBacklogCaps === dishBacklogCaps
     && !clearFeaturedDish) return candidate;
   const restaurant = {
     ...candidate.restaurant,
@@ -199,6 +244,8 @@ function clearRemovedDishPolicies(state, candidate, dishId) {
       ? { suspendedDishIds: nextSuspendedDishIds } : {}),
     ...(nextMenuSalesThresholds !== menuSalesThresholds
       ? { menuSalesThresholds: nextMenuSalesThresholds } : {}),
+    ...(nextDishBacklogCaps !== dishBacklogCaps
+      ? { dishBacklogCaps: nextDishBacklogCaps } : {}),
   };
   if (clearFeaturedDish) delete restaurant.featuredDishId;
   return {
@@ -722,6 +769,8 @@ function reduceGameAction(state, action) {
     }
     case 'SET_MENU_SALES_THRESHOLD':
       return setMenuItemSalesThreshold(state, action.kind, action.id, action.threshold);
+    case 'SET_DISH_BACKLOG_CAP':
+      return setDishBacklogCap(state, action.id, action.cap);
     case 'SET_FEATURED_DISH':
       return setFeaturedDish(state, action.id);
     case 'SET_RUSH_DISH':
@@ -1196,6 +1245,7 @@ export function gameReducer(state, action) {
     || action.type === 'SET_TABLE_ADMISSION_HOLD'
     || action.type === 'SET_TABLE_MIN_PARTY_SIZE'
     || action.type === 'SET_MENU_SALES_THRESHOLD'
+    || action.type === 'SET_DISH_BACKLOG_CAP'
     || action.type === 'RESUME_ALL_MENU_ITEMS'
     || action.type === 'SET_STAFF_REST_AMENITY_PREFERENCE'
     || action.type === 'SET_STAFF_CLEANING_FOCUS'

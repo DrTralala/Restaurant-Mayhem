@@ -222,6 +222,31 @@ function validateMenuSalesThresholds(restaurant) {
   });
 }
 
+function validateDishBacklogCaps(restaurant) {
+  if (!Object.hasOwn(restaurant, 'dishBacklogCaps')) return;
+  const caps = restaurant.dishBacklogCaps;
+  if (!Array.isArray(caps)) fail('restaurant.dishBacklogCaps', 'must be an array');
+  const seen = new Set();
+  caps.forEach((record, index) => {
+    const path = `restaurant.dishBacklogCaps[${index}]`;
+    if (!isRecord(record)) fail(path, 'must be an object');
+    const keys = Object.keys(record);
+    if (keys.length !== 2 || !['id', 'cap'].every(key => Object.hasOwn(record, key))) {
+      fail(path, 'must contain exactly id and cap');
+    }
+    if (typeof record.id !== 'string' || record.id.length === 0) {
+      fail(`${path}.id`, 'must be a non-empty string ID');
+    }
+    if (!Number.isSafeInteger(record.cap) || record.cap <= 0) {
+      fail(`${path}.cap`, 'must be a positive safe integer');
+    }
+    if (seen.has(record.id)) {
+      fail('restaurant.dishBacklogCaps', `contains duplicate dish ID ${record.id}`);
+    }
+    seen.add(record.id);
+  });
+}
+
 function validateMenuSales(state) {
   if (state.version !== SAVE_VERSION) return;
   if (!has(state, 'menuSales')) fail('menuSales', `is required in version ${SAVE_VERSION} saves`);
@@ -488,6 +513,7 @@ function validateRestaurant(state) {
   validateSuspendedMenuIds(restaurant, 'suspendedDishIds');
   validateSuspendedMenuIds(restaurant, 'suspendedDrinkIds');
   validateMenuSalesThresholds(restaurant);
+  validateDishBacklogCaps(restaurant);
   if (has(restaurant, 'lastRush')) {
     const receipt = restaurant.lastRush;
     const path = 'restaurant.lastRush';

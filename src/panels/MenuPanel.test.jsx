@@ -2129,10 +2129,88 @@ describe('paid today counters', () => {
     expect(dispatch).not.toHaveBeenCalled();
   });
 
+  it('shows outstanding dish portions and keeps backlog, manual and daily caps distinct', () => {
+    const base = toastMenuState();
+    const dispatch = vi.fn();
+    useDispatch.mockReturnValue(dispatch);
+    useGameState.mockReturnValue({
+      ...base,
+      restaurant: {
+        ...base.restaurant,
+        day: 1,
+        suspendedDishIds: ['toast'],
+        menuSalesThresholds: [{ kind: 'dish', id: 'toast', threshold: 2 }],
+        dishBacklogCaps: [{ id: 'toast', cap: 2 }],
+      },
+      customers: [{ id: 'guest-a' }, { id: 'guest-b' }],
+      serviceItems: [
+        { id: 'order-a', kind: 'dish', menuItemId: 'toast', customerId: 'guest-a', state: 'ordered' },
+        { id: 'order-b', kind: 'dish', menuItemId: 'toast', customerId: 'guest-b', state: 'preparing' },
+      ],
+      menuSales: { day: 1, dishes: [{ key: 'toast', count: 2 }], drinks: [] },
+    });
+    const view = render(<MenuPanel />);
+    const card = () => within(screen.getByRole('article', { name: 'Toast menu item' }));
+
+    expect(card().getByText('Outstanding portions: 2')).toBeInTheDocument();
+    expect(card().getByText('Suspended for walk-ins')).toBeInTheDocument();
+    expect(card().getByText('Paid-sales threshold reached for walk-ins')).toBeInTheDocument();
+    expect(card().getByText('Walk-in backlog cap reached: 2/2 outstanding portions'))
+      .toBeInTheDocument();
+    expect(card().getByText('Backlog cap: 2 outstanding portions')).toBeInTheDocument();
+    const capInput = card().getByLabelText('Walk-in backlog cap for Toast');
+    expect(capInput).toHaveValue('2');
+    expect(screen.getByText(/Backlog caps limit new walk-in dish orders/))
+      .toHaveTextContent('booked contract orders bypass the cap');
+    expect(screen.getByText(/Backlog caps limit new walk-in dish orders/))
+      .toHaveTextContent('delivery or cancellation');
+
+    fireEvent.change(capInput, { target: { value: '3' } });
+    fireEvent.click(card().getByRole('button', { name: 'Apply Toast backlog cap' }));
+    expect(dispatch).toHaveBeenCalledWith({
+      type: 'SET_DISH_BACKLOG_CAP', id: 'toast', cap: 3,
+    });
+    dispatch.mockClear();
+    fireEvent.click(card().getByRole('button', { name: 'Clear Toast backlog cap' }));
+    expect(dispatch).toHaveBeenCalledWith({
+      type: 'SET_DISH_BACKLOG_CAP', id: 'toast', cap: null,
+    });
+
+    useGameState.mockReturnValue({
+      ...base,
+      restaurant: { ...base.restaurant, dishBacklogCaps: [{ id: 'toast', cap: 3 }] },
+      customers: [{ id: 'guest-a' }],
+      serviceItems: [
+        { id: 'order-a', kind: 'dish', menuItemId: 'toast', customerId: 'guest-a', state: 'delivered' },
+      ],
+    });
+    view.rerender(<MenuPanel />);
+    expect(card().getByText('Outstanding portions: 0')).toBeInTheDocument();
+    expect(card().queryByText(/backlog cap reached/i)).not.toBeInTheDocument();
+  });
+
+  it.each(['', '0', '-1', '1.5', '1e3', 'Infinity', '+2', ' 2 ', '9007199254740992'])(
+    'rejects invalid backlog cap draft %j without dispatching', draft => {
+      const dispatch = vi.fn();
+      useDispatch.mockReturnValue(dispatch);
+      render(<MenuPanel />);
+      const card = within(screen.getByRole('article', { name: 'Toast menu item' }));
+      const input = card.getByLabelText('Walk-in backlog cap for Toast');
+
+      fireEvent.change(input, { target: { value: draft } });
+
+      expect(card.getByRole('button', { name: 'Apply Toast backlog cap' })).toBeDisabled();
+      expect(dispatch).not.toHaveBeenCalled();
+      if (draft !== '') {
+        expect(card.getByRole('alert')).toHaveTextContent('Enter a positive whole number of portions.');
+      }
+    },
+  );
+
   it.each([
     ['read-only', true, false],
     ['career decision', false, true],
-  ])('disables and guards threshold controls during %s', (_label, readOnly, needsDecision) => {
+  ])('disables and guards threshold and backlog controls during %s', (_label, readOnly, needsDecision) => {
     const base = useGameState();
     useGameState.mockReturnValue(needsDecision
       ? { ...base, careerRun: { needsDecision: true } }
@@ -2144,13 +2222,22 @@ describe('paid today counters', () => {
     const input = card.getByLabelText('Daily paid-sales threshold for Toast');
     const apply = card.getByRole('button', { name: 'Apply Toast daily paid-sales threshold' });
     const clear = card.getByRole('button', { name: 'Clear Toast daily paid-sales threshold' });
+    const capInput = card.getByLabelText('Walk-in backlog cap for Toast');
+    const applyCap = card.getByRole('button', { name: 'Apply Toast backlog cap' });
+    const clearCap = card.getByRole('button', { name: 'Clear Toast backlog cap' });
 
     expect(input).toBeDisabled();
     expect(apply).toBeDisabled();
     expect(clear).toBeDisabled();
+    expect(capInput).toBeDisabled();
+    expect(applyCap).toBeDisabled();
+    expect(clearCap).toBeDisabled();
     fireEvent.change(input, { target: { value: '4' } });
     fireEvent.click(apply);
     fireEvent.click(clear);
+    fireEvent.change(capInput, { target: { value: '4' } });
+    fireEvent.click(applyCap);
+    fireEvent.click(clearCap);
     expect(dispatch).not.toHaveBeenCalled();
   });
 });

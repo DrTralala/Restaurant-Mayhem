@@ -3,6 +3,7 @@ import { getWalkInArchetypeMix } from '../data/customerArchetypes';
 import { clampReputation } from './balance';
 import { getResolvedDish } from './cookbook';
 import { getMenuSalesCount } from './menuSales';
+import { isDishBacklogCapReached } from './dishBacklog';
 import { clampDishPrice, getDishValueAcceptance } from './dishPricing';
 import { isFoodieCampaignActive } from './foodieCampaign';
 
@@ -151,7 +152,8 @@ function buildMenuBaskets(state, customer, priceOverride = null) {
   ))
     .filter(dish => Number.isFinite(dish?.price))
     .filter(dish => contractBypass || (!isMenuItemSuspended(state, 'dish', dish.id)
-      && !isMenuItemSalesThresholdReached(state, 'dish', dish.id)));
+      && !isMenuItemSalesThresholdReached(state, 'dish', dish.id)
+      && !isDishBacklogCapReached(state, dish.id)));
   const drinks = (state?.unlockedDrinkIds || [])
     .map(id => applyPriceOverride(getResolvedDrink(state, id), 'drink', priceOverride)).filter(Boolean)
     .filter(drink => contractBypass || (!isMenuItemSuspended(state, 'drink', drink.id)

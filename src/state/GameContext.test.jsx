@@ -971,6 +971,105 @@ describe('GameProvider menu sales threshold action', () => {
   });
 });
 
+describe('GameProvider per-dish backlog cap action', () => {
+  it('sets, clears and leaves committed orders untouched', () => {
+    const initial = createInitialState();
+    const state = {
+      ...initial,
+      customers: [
+        { id: 'committed', dishId: 'starter-toast', foodOutcome: 'pending' },
+        { id: 'committed-2', dishId: 'starter-toast', foodOutcome: 'pending' },
+        { id: 'committed-3', dishId: 'starter-toast', foodOutcome: 'pending' },
+      ],
+      serviceItems: [1, 2, 3].map(index => ({
+        id: `order-${index}`, customerId: index === 1 ? 'committed' : `committed-${index}`,
+        kind: 'dish', menuItemId: 'starter-toast', state: 'ordered',
+      })),
+      restaurant: {
+        ...initial.restaurant,
+        suspendedDishIds: ['starter-toast'],
+        dishBacklogCaps: [{ id: 'stale-dish', cap: 7 }],
+      },
+    };
+
+    const capped = gameReducer(state, {
+      type: 'SET_DISH_BACKLOG_CAP', id: 'starter-toast', cap: 2,
+    });
+
+    expect(capped.restaurant.dishBacklogCaps).toEqual([
+      { id: 'stale-dish', cap: 7 }, { id: 'starter-toast', cap: 2 },
+    ]);
+    expect(capped.restaurant.suspendedDishIds).toBe(state.restaurant.suspendedDishIds);
+    expect(capped.customers).toBe(state.customers);
+    expect(capped.serviceItems).toBe(state.serviceItems);
+    expect(gameReducer(capped, {
+      type: 'SET_DISH_BACKLOG_CAP', id: 'starter-toast', cap: 2,
+    })).toBe(capped);
+
+    const cleared = gameReducer(capped, {
+      type: 'SET_DISH_BACKLOG_CAP', id: 'starter-toast', cap: null,
+    });
+    expect(cleared.restaurant.dishBacklogCaps).toEqual([{ id: 'stale-dish', cap: 7 }]);
+    expect(gameReducer(cleared, {
+      type: 'SET_DISH_BACKLOG_CAP', id: 'starter-toast', cap: null,
+    })).toBe(cleared);
+  });
+
+  it.each([undefined, 0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY,
+    Number.MAX_SAFE_INTEGER + 1, '3'])(
+    'rejects invalid non-clear cap values %s unchanged', cap => {
+      const state = createInitialState();
+      expect(gameReducer(state, {
+        type: 'SET_DISH_BACKLOG_CAP', id: 'starter-toast', cap,
+      })).toBe(state);
+    },
+  );
+
+  it('requires an exact active dish and refuses malformed or duplicate existing cap data', () => {
+    const state = createInitialState();
+    const action = (id, cap = 2) => ({ type: 'SET_DISH_BACKLOG_CAP', id, cap });
+    expect(gameReducer(state, action('missing'))).toBe(state);
+    expect(gameReducer(state, action(''))).toBe(state);
+    const duplicateDish = {
+      ...state, dishes: [...state.dishes, { ...state.dishes[0] }],
+    };
+    expect(gameReducer(duplicateDish, action('starter-toast'))).toBe(duplicateDish);
+
+    const malformed = {
+      ...state,
+      restaurant: { ...state.restaurant, dishBacklogCaps: 'bad' },
+    };
+    expect(gameReducer(malformed, action('starter-toast'))).toBe(malformed);
+    const duplicate = {
+      ...state,
+      restaurant: {
+        ...state.restaurant,
+        dishBacklogCaps: [
+          { id: 'starter-toast', cap: 2 }, { id: 'starter-toast', cap: 3 },
+        ],
+      },
+    };
+    expect(gameReducer(duplicate, action('starter-toast'))).toBe(duplicate);
+  });
+
+  it('clears a removed dish cap while preserving caps for unrelated IDs', () => {
+    const initial = createInitialState();
+    const state = {
+      ...initial,
+      restaurant: {
+        ...initial.restaurant,
+        dishBacklogCaps: [
+          { id: 'starter-toast', cap: 2 }, { id: 'stale-dish', cap: 4 },
+        ],
+      },
+    };
+
+    const removed = gameReducer(state, { type: 'REMOVE_DISH', id: 'starter-toast' });
+
+    expect(removed.restaurant.dishBacklogCaps).toEqual([{ id: 'stale-dish', cap: 4 }]);
+  });
+});
+
 describe('GameProvider staff actions', () => {
   beforeEach(() => localStorage.clear());
 

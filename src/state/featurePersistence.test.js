@@ -1321,4 +1321,73 @@ describe('strict feature persistence', () => {
     ];
     expect(() => validateSavedState(raw)).not.toThrow();
   });
+
+  it('round-trips optional dish backlog caps while keeping older saves uncapped', () => {
+    const fresh = createInitialState();
+    expect(fresh.restaurant).not.toHaveProperty('dishBacklogCaps');
+    expect(() => validateSavedState(fresh)).not.toThrow();
+    expect(hydrateState(fresh, createInitialState()).restaurant)
+      .not.toHaveProperty('dishBacklogCaps');
+
+    const raw = createInitialState();
+    raw.restaurant = {
+      ...raw.restaurant,
+      dishBacklogCaps: [
+        { id: 'starter-toast', cap: 2 },
+        { id: 'stale:custom|id', cap: Number.MAX_SAFE_INTEGER },
+      ],
+    };
+
+    expect(saveState(raw)).toBe(true);
+    expect(loadState().restaurant.dishBacklogCaps).toEqual(raw.restaurant.dishBacklogCaps);
+    expect(hydrateState(loadState(), createInitialState()).restaurant.dishBacklogCaps)
+      .toEqual(raw.restaurant.dishBacklogCaps);
+  });
+
+  it.each([
+    ['non-array', null],
+    ['object', {}],
+    ['string', 'bad'],
+    ['undefined property', undefined],
+  ])('rejects a present %s dish backlog cap branch', (_label, dishBacklogCaps) => {
+    const raw = createInitialState();
+    raw.restaurant = { ...raw.restaurant, dishBacklogCaps };
+
+    expect(() => validateSavedState(raw)).toThrow(/dishBacklogCaps/);
+    expect(() => hydrateState(raw, createInitialState())).toThrow(/dishBacklogCaps/);
+  });
+
+  it.each([
+    ['null record', null],
+    ['empty ID', { id: '', cap: 2 }],
+    ['non-string ID', { id: 1, cap: 2 }],
+    ['missing ID', { cap: 2 }],
+    ['missing cap', { id: 'starter-toast' }],
+    ['null cap', { id: 'starter-toast', cap: null }],
+    ['zero cap', { id: 'starter-toast', cap: 0 }],
+    ['negative cap', { id: 'starter-toast', cap: -1 }],
+    ['decimal cap', { id: 'starter-toast', cap: 1.5 }],
+    ['unsafe cap', { id: 'starter-toast', cap: Number.MAX_SAFE_INTEGER + 1 }],
+    ['coerced cap', { id: 'starter-toast', cap: '2' }],
+    ['extra field', { id: 'starter-toast', cap: 2, extra: true }],
+  ])('rejects malformed dish backlog cap record: %s', (_label, record) => {
+    const raw = createInitialState();
+    raw.restaurant = { ...raw.restaurant, dishBacklogCaps: [record] };
+
+    expect(() => validateSavedState(raw)).toThrow(/dishBacklogCaps/);
+    expect(() => hydrateState(raw, createInitialState())).toThrow(/dishBacklogCaps/);
+  });
+
+  it('rejects duplicate dish backlog caps', () => {
+    const raw = createInitialState();
+    raw.restaurant = {
+      ...raw.restaurant,
+      dishBacklogCaps: [
+        { id: 'starter-toast', cap: 2 }, { id: 'starter-toast', cap: 3 },
+      ],
+    };
+
+    expect(() => validateSavedState(raw)).toThrow(/duplicate/i);
+    expect(() => hydrateState(raw, createInitialState())).toThrow(/duplicate/i);
+  });
 });
