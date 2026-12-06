@@ -168,31 +168,78 @@ describe('ServiceContractsPanel', () => {
     unmount();
     expect(dispatch).not.toHaveBeenCalled();
   });
-  it('renders tier and preparation facts from each versioned offer record as advisory only', () => {
-    const view = selectServiceContractView(state);
-    const { offers } = view;
+  it('shows named setup examples and costs separately from readiness and contract terms', () => {
+    const examples = {
+      'office-lunch': ['Office starter', '$0', 'Keep the starter setup as your reference.'],
+      'family-service': ['Family tables', '$0', 'Use two tables with four chairs each as your reference.'],
+      'tasting-service': ['Tasting layout', '$0', 'Rearrange existing tables and chairs for solo service.'],
+      'party-rush': ['Party rush layout', '$300', 'Add four chairs and upgrade the toaster.'],
+    };
+    state = { ...state, staff: [] };
+    const offers = selectServiceContractView(state).offers;
     render(<ServiceContractsPanel />);
 
     for (const offer of offers) {
       const template = getServiceContractTemplate(offer.template.id, SERVICE_CONTRACT_RULES_VERSION);
       expect(offer.tier).toBe(template.tier);
-      expect(offer.preparationExpectations).toEqual(template.preparationExpectations);
-
+      const [name, cost, description] = examples[offer.template.id];
       const card = screen.getByRole('region', { name: `${template.title} offer` });
       expect(within(card).getByText(`Tier: ${offer.tier}`)).toBeVisible();
+      expect(within(card).getByText('Check before accepting:')).toBeVisible();
+      expect(within(card).getByText(/Before service starts: repay only the/)).toBeVisible();
       fireEvent.click(within(card).getByText('Details'));
-      for (const expectation of offer.preparationExpectations) {
-        expect(within(card).getByText(expectation)).toBeVisible();
-      }
-      expect(within(card).getByText('Advisory reference preparation only — these expectations are not a guarantee.'))
-        .toBeVisible();
+      const example = within(card).getByRole('group', { name: `${name} example setup` });
+      expect(within(example).getByText(`Example setup: ${name} — ${cost}`)).toBeVisible();
+      expect(within(example).getByText(description)).toBeVisible();
+      expect(within(example).getByText(
+        'Reference only — nothing is purchased or moved automatically, and no particular layout is required.',
+      )).toBeVisible();
+      expect(example).not.toHaveTextContent(/(?:\b(?:t|ch|eq)\d+\b|\(\d+,\s*\d+\)|rotation)/i);
+      expect(example).not.toHaveTextContent(/check before accepting|deposit|repay/i);
       expect(card).not.toHaveTextContent(/success rate|success percentage|chance of success|\d+%|guarantees? success/i);
     }
-    const activeView = selectServiceContractView(acceptServiceContract(state, { templateId: 'office-lunch' })).active;
-    expect(activeView).toMatchObject({ tier: 'introductory',
-      preparationExpectations: getServiceContractTemplate('office-lunch', SERVICE_CONTRACT_RULES_VERSION)
-        .preparationExpectations });
     expect(dispatch).not.toHaveBeenCalled();
+    expect(state.restaurant.funds).toBe(600);
+  });
+
+  it.each([
+    ['office-lunch', 'Office lunch'],
+    ['family-service', 'Family service'],
+    ['tasting-service', 'Tasting service'],
+    ['party-rush', 'Party rush'],
+  ])('accepts %s with a layout different from its example setup', (templateId, title) => {
+    const initial = createInitialState();
+    const originalTable = initial.tables.find(table => table.id === 't3');
+    const alternateTable = { ...originalTable, x: 520, y: 520 };
+    const alternateChairs = initial.chairs.filter(chair => chair.tableId === originalTable.id).map(chair => ({
+      ...chair,
+      x: chair.x + alternateTable.x - originalTable.x,
+      y: chair.y + alternateTable.y - originalTable.y,
+    }));
+    state = { ...initial, tables: [alternateTable], chairs: alternateChairs };
+    const layoutBeforeAcceptance = { tables: state.tables, chairs: state.chairs, equipment: state.equipment };
+    const fundsBeforeAcceptance = state.restaurant.funds;
+    const { rerender } = render(<ServiceContractsPanel />);
+    const card = screen.getByRole('region', { name: `${title} offer` });
+
+    expect(within(card).queryByText('Check before accepting:')).not.toBeInTheDocument();
+    expect(within(card).getByRole('button', { name: `Review ${title}` })).toBeEnabled();
+    fireEvent.click(within(card).getByRole('button', { name: `Review ${title}` }));
+    expect(within(card).getByRole('button', { name: 'Accept and start preparation' })).toBeEnabled();
+    dispatch.mockImplementationOnce(({ templateId: acceptedTemplateId }) => {
+      state = acceptServiceContract(state, { templateId: acceptedTemplateId });
+    });
+
+    fireEvent.click(within(card).getByRole('button', { name: 'Accept and start preparation' }));
+    rerender(<ServiceContractsPanel />);
+
+    expect(dispatch).toHaveBeenCalledWith({ type: 'ACCEPT_SERVICE_CONTRACT', templateId });
+    expect(state.serviceContracts.active.templateId).toBe(templateId);
+    expect(state.restaurant.funds).toBe(fundsBeforeAcceptance + selectServiceContractView(initial).offers
+      .find(offer => offer.template.id === templateId).terms.deposit);
+    expect(state.tables).toBe(layoutBeforeAcceptance.tables);
+    expect(state.chairs).toBe(layoutBeforeAcceptance.chairs);
+    expect(state.equipment).toBe(layoutBeforeAcceptance.equipment);
   });
   it('keeps v5 active contract metadata version-correct while current offers retain v6 metadata', () => {
     const accepted = acceptServiceContract(state, { templateId: 'office-lunch' });

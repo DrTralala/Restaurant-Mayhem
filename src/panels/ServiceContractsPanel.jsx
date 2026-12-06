@@ -20,6 +20,16 @@ const descriptions = {
   'tasting-service': 'Individual visits from food-loving guests.',
   'party-rush': 'Twelve guests arrive in a paced ten-minute stream. Prepare for a busy queue.',
 };
+const exampleSetups = {
+  'office-lunch': { name: 'Office starter', cost: 0,
+    description: 'Keep the starter setup as your reference.' },
+  'family-service': { name: 'Family tables', cost: 0,
+    description: 'Use two tables with four chairs each as your reference.' },
+  'tasting-service': { name: 'Tasting layout', cost: 0,
+    description: 'Rearrange existing tables and chairs for solo service.' },
+  'party-rush': { name: 'Party rush layout', cost: 300,
+    description: 'Add four chairs and upgrade the toaster.' },
+};
 const money = value => `$${Number.isInteger(value) ? value : value.toFixed(2)}`;
 const blockedLabels = {
   unknown_template: 'Unknown contract', active_contract: 'Finish or withdraw the active contract first',
@@ -257,8 +267,9 @@ export default function ServiceContractsPanel() {
 
     <h4 ref={offersHeadingRef} tabIndex={-1} style={{ ...TYPOGRAPHY.control, color: '#bbb', margin: '16px 0 10px' }}>Contract offers</h4>
     {offers.map(({ template, preview, terms, canAccept, blockedReason, warnings, unpreparableDishes,
-      belowMinimumPartySizes, tier, preparationExpectations }) => <section key={template.id}
-      aria-label={`${template.title} offer`} style={cardStyle}>
+      belowMinimumPartySizes, tier }) => {
+      const exampleSetup = exampleSetups[template.id];
+      return <section key={template.id} aria-label={`${template.title} offer`} style={cardStyle}>
       <h4 ref={node => {
         if (node) offerHeadingRefs.current.set(template.id, node);
         else offerHeadingRefs.current.delete(template.id);
@@ -275,12 +286,11 @@ export default function ServiceContractsPanel() {
       {template.profile.patienceMultiplier > 1 && <p style={secondaryStyle}>
         Booked diners have {template.profile.patienceMultiplier}× the usual patience for queue and food waits.
       </p>}
-      {preparationExpectations?.length > 0 && <div>
-        <p style={secondaryStyle}><strong>Reference preparation expectations:</strong></p>
-        <ul style={{ paddingLeft: 20 }}>{preparationExpectations.map((expectation, index) =>
-          <li key={index} style={secondaryStyle}>{expectation}</li>)}</ul>
-        <p style={secondaryStyle}>Advisory reference preparation only — these expectations are not a guarantee.</p>
-      </div>}
+        {exampleSetup && <div role="group" aria-label={`${exampleSetup.name} example setup`}>
+          <p style={secondaryStyle}><strong>Example setup: {exampleSetup.name} — {money(exampleSetup.cost)}</strong></p>
+          <p style={secondaryStyle}>{exampleSetup.description}</p>
+          <p style={secondaryStyle}>Reference only — nothing is purchased or moved automatically, and no particular layout is required.</p>
+        </div>}
       <ol style={{ paddingLeft: 20 }}>{template.parties.map((party, index) => <li key={index} style={{ marginBottom: 6 }}>
         Arrival {index + 1}: {party.partyType}, {party.size} {party.size === 1 ? 'guest' : 'guests'} · {party.arrivalOffset / 60} game minutes after service starts
         {preview && <span style={{ ...secondaryStyle, display: 'block' }}>{timeLabel(state, preview.partyArrivals[index])}</span>}
@@ -334,7 +344,8 @@ export default function ServiceContractsPanel() {
         setReviewing(template.id);
         requestFocus({ type: 'review-entry', templateId: template.id });
       }}>Review {template.title}</ActionButton>}
-    </section>)}
+    </section>;
+    })}
   </div>;
 }
 
