@@ -162,10 +162,11 @@ describe('legacy cookbook rejection at the previous-version persistence boundary
 });
 
 describe('cookbook catalogue save-version boundary', () => {
-  it('classifies a prior v13 ten-recipe save as incompatible, not invalid', () => {
+  it('classifies a prior v14 eleven-recipe save as incompatible, not invalid', () => {
     const raw = createInitialState();
-    raw.version = 13;
-    delete raw.cookbook.entries['cinnamon-toast'];
+    raw.version = 14;
+    delete raw.cookbook.entries['coffee-jelly'];
+    delete raw.cookbook.entries.affogato;
     const serialized = JSON.stringify(raw);
     localStorage.setItem('restaurant-sim-save', serialized);
     vi.spyOn(console, 'warn').mockImplementation(() => {});

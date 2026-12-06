@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { COOKBOOK_RECIPES, getCookbookRecipe, MASTERY_PORTION_THRESHOLD } from './cookbook';
+import { DRINKS } from './drinks';
 import { BASES, BASE_EQUIPMENT_MAP, METHODS } from './recipes';
 
 describe('authored catalogue', () => {
@@ -16,10 +17,12 @@ describe('authored catalogue', () => {
       ['fried-chicken', 250, 20],
       ['gazpacho', 125, 16],
       ['fish-bisque', 225, 20],
+      ['coffee-jelly', 150, 12],
+      ['affogato', 250, 22],
     ]);
   });
 
-  it('provides the eleven deterministic equipment and discovery choices', () => {
+  it('provides the thirteen deterministic equipment and discovery choices', () => {
     expect(COOKBOOK_RECIPES.map(({ id, base, method, requiredEquipmentId, prepTime, popularity, price }) =>
       [id, base, method, requiredEquipmentId, prepTime, popularity, price])).toEqual([
       ['toast', 'Bread', 'Toasted', 'eq1', 60, 50, 12],
@@ -33,6 +36,8 @@ describe('authored catalogue', () => {
       ['fried-chicken', 'Chicken', 'Fried', 'eq3', 165, 78, 20],
       ['gazpacho', 'Vegetables', 'Blended', 'eq4', 75, 55, 16],
       ['fish-bisque', 'Fish', 'Blended', 'eq4', 135, 68, 20],
+      ['coffee-jelly', 'Coffee', 'Brewed', 'eq5', 90, 45, 12],
+      ['affogato', 'Coffee', 'Brewed', 'eq5', 180, 70, 22],
     ]);
     expect(getCookbookRecipe('gazpacho').requirements).toEqual([{ type: 'equipment', equipmentId: 'eq4' }]);
     expect(getCookbookRecipe('fish-bisque')).toMatchObject({ name: 'Fish Bisque', base: 'Fish',
@@ -58,6 +63,21 @@ describe('authored catalogue', () => {
         { type: 'equipment', equipmentId: 'eq2' },
         { type: 'paidPortions', cookbookId: 'roast-vegetables', count: 3 },
       ] });
+    expect(getCookbookRecipe('coffee-jelly')).toMatchObject({ name: 'Coffee Jelly', base: 'Coffee',
+      method: 'Brewed', requiredEquipmentId: 'eq5', prepTime: 90, popularity: 45,
+      price: 12, purchaseCost: 150, quality: 1, cuisine: 'generic', requirements: [
+        { type: 'equipment', equipmentId: 'eq5' },
+      ] });
+    expect(getCookbookRecipe('affogato')).toMatchObject({ name: 'Affogato', base: 'Coffee',
+      method: 'Brewed', requiredEquipmentId: 'eq5', prepTime: 180, popularity: 70,
+      price: 22, purchaseCost: 250, quality: 1, cuisine: 'generic', requirements: [
+        { type: 'equipment', equipmentId: 'eq5' },
+        { type: 'paidPortions', cookbookId: 'coffee-jelly', count: 5 },
+      ] });
+    expect(BASES).toContain('Coffee');
+    expect(DRINKS.map(drink => drink.id)).not.toContain('coffee-jelly');
+    expect(DRINKS.map(drink => drink.id)).not.toContain('affogato');
+    expect(DRINKS.find(drink => drink.id === 'coffee').requiredEquipmentId).toBeNull();
     expect(MASTERY_PORTION_THRESHOLD).toBe(15);
     expect(getCookbookRecipe('missing')).toBeNull();
     expect(getCookbookRecipe('toString')).toBeNull();

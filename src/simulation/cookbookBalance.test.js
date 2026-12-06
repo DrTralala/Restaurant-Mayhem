@@ -87,6 +87,24 @@ it('Gazpacho/Fish Bisque at Q1 reference prices exposes rusher and influencer ni
     .toBeGreaterThan(60 * resolved['fish-bisque'].price / resolved['fish-bisque'].prepTime);
 });
 
+it('Coffee Jelly/Affogato at Q1 reference prices exposes distinct demand niches without dominance', () => {
+  const { analysis, resolved, rows } = pairSummary(
+    'eq5', ['coffee-jelly', 'affogato'], ['regular', 'rusher', 'influencer'],
+  );
+  expect(resolved['coffee-jelly']).toMatchObject({ prepTime: 90, popularity: 45, price: 12, quality: 1 });
+  expect(resolved.affogato).toMatchObject({ prepTime: 180, popularity: 70, price: 22, quality: 1 });
+  expect(rows.find(row => row.archetype === 'regular').probabilities[0])
+    .toBeGreaterThan(rows.find(row => row.archetype === 'regular').probabilities[1]);
+  expect(rows.find(row => row.archetype === 'rusher').probabilities[0])
+    .toBeGreaterThan(rows.find(row => row.archetype === 'rusher').probabilities[1]);
+  expect(rows.find(row => row.archetype === 'influencer').probabilities[0])
+    .toBeLessThan(rows.find(row => row.archetype === 'influencer').probabilities[1]);
+  expect(analysis.demandProbabilities.dishes.get('cookbook:coffee-jelly')).toBeGreaterThan(0);
+  expect(analysis.demandProbabilities.dishes.get('cookbook:affogato')).toBeGreaterThan(0);
+  expect(resolved['coffee-jelly'].prepTime).toBeLessThan(resolved.affogato.prepTime);
+  expect(resolved['coffee-jelly'].price).toBeLessThan(resolved.affogato.price);
+});
+
 it('Baked Eggs/Roast Vegetables at Q1 reference prices exposes rusher and influencer niches, demand, and throughput', () => {
   const { analysis, resolved, rows } = pairSummary(
     'eq2', ['baked-eggs', 'roast-vegetables'], ['regular', 'rusher', 'influencer'],

@@ -31,6 +31,11 @@ export const COOKBOOK_RECIPES = Object.freeze([
   { id: 'fish-bisque', name: 'Fish Bisque', base: 'Fish', method: 'Blended', requiredEquipmentId: 'eq4',
     prepTime: 135, popularity: 68, price: 20, purchaseCost: 225,
     requirements: [equipment('eq4'), portions('gazpacho', 5)] },
+  { id: 'coffee-jelly', name: 'Coffee Jelly', base: 'Coffee', method: 'Brewed', requiredEquipmentId: 'eq5',
+    prepTime: 90, popularity: 45, price: 12, purchaseCost: 150, requirements: [equipment('eq5')] },
+  { id: 'affogato', name: 'Affogato', base: 'Coffee', method: 'Brewed', requiredEquipmentId: 'eq5',
+    prepTime: 180, popularity: 70, price: 22, purchaseCost: 250,
+    requirements: [equipment('eq5'), portions('coffee-jelly', 5)] },
 ].map(recipe => Object.freeze({
   ...recipe, quality: 1, cuisine: 'generic',
   requirements: Object.freeze(recipe.requirements.map(requirement => Object.freeze(requirement))),

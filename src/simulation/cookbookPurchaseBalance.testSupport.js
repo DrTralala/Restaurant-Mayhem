@@ -7,11 +7,11 @@ import { chooseAffordableBasket, createSpendingProfile, getMenuAnalysis } from '
 
 const equipmentCostById = Object.freeze(Object.fromEntries(EQUIPMENT.map(item => [item.id, item.purchaseCost])));
 const EQUIPMENT_ENTRY_RECIPE = Object.freeze({
-  eq1: 'toast', eq2: 'roast-vegetables', eq3: 'fries', eq4: 'gazpacho',
+  eq1: 'toast', eq2: 'roast-vegetables', eq3: 'fries', eq4: 'gazpacho', eq5: 'coffee-jelly',
 });
 
 function requireBalanceInput({ equipmentId, reputation, quality, policy }) {
-  if (![null, 'eq1', 'eq2', 'eq3', 'eq4'].includes(equipmentId)) {
+  if (![null, 'eq1', 'eq2', 'eq3', 'eq4', 'eq5'].includes(equipmentId)) {
     throw new Error(`Unsupported cookbook balance equipment id: ${equipmentId}`);
   }
   if (![1, 5].includes(reputation)) throw new Error(`Unsupported balance reputation: ${reputation}`);

@@ -4,7 +4,7 @@ export const CUSTOM_RECIPE_STATS = Object.freeze({
 });
 
 export const BASES = [
-  'Bread', 'Pasta', 'Rice', 'Potato', 'Chicken', 'Beef', 'Fish', 'Vegetables', 'Eggs', 'Cheese',
+  'Bread', 'Pasta', 'Rice', 'Potato', 'Chicken', 'Beef', 'Fish', 'Vegetables', 'Eggs', 'Cheese', 'Coffee',
 ];
 
 export const METHODS = [
