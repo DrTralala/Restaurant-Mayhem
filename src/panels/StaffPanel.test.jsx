@@ -86,6 +86,26 @@ function StatefulStaffPanel({ initial }) {
   return <StaffPanel />;
 }
 
+function makeScheduleCopyState() {
+  const initial = createInitialState();
+  const sourceSchedule = Object.freeze([...Array(47).fill('work'), 'rest']);
+  const targetSchedule = Object.freeze(Array(48).fill('work'));
+  initial.staff = [
+    { ...initial.staff[0], id: 'copy-target', name: 'Target', role: 'cook', schedule: targetSchedule },
+    { ...initial.staff[1], id: 'copy-source', name: 'Source', role: 'waiter', schedule: sourceSchedule },
+  ];
+  return { initial, sourceSchedule, targetSchedule };
+}
+
+function renderStatefulScheduleCopyPanel(initial, actions = []) {
+  useGameState.mockImplementation(() => panelHarness.current.state);
+  useDispatch.mockImplementation(() => action => {
+    actions.push(action);
+    panelHarness.current.dispatch(action);
+  });
+  render(<StatefulStaffPanel initial={initial} />);
+}
+
 describe('StaffPanel', () => {
   it('shows cumulative capacity investment but buys only the affordable next training level', () => {
     const initial = createInitialState();
@@ -581,6 +601,77 @@ describe('StaffPanel', () => {
 
     expect(dispatch).not.toHaveBeenCalled();
     expect(within(card).getByRole('list', { name: 'Schedule totals' })).toHaveTextContent(/Rest:\s*0\.5 hours/);
+  });
+
+  it('applies an offset copy only to the selected worker after Apply', () => {
+    const { initial, sourceSchedule, targetSchedule } = makeScheduleCopyState();
+    const actions = [];
+    renderStatefulScheduleCopyPanel(initial, actions);
+
+    const card = getStaffCard('copy-target');
+    fireEvent.click(within(card).getByRole('button', { name: 'Edit schedule for Target' }));
+    expect(within(card).getByRole('spinbutton', {
+      name: 'Offset (half-hours; positive later, negative earlier)',
+    })).toHaveValue(0);
+    fireEvent.change(within(card).getByRole('combobox', { name: 'Copy from' }), {
+      target: { value: 'copy-source' },
+    });
+    fireEvent.change(within(card).getByRole('spinbutton', {
+      name: 'Offset (half-hours; positive later, negative earlier)',
+    }), {
+      target: { value: '1' },
+    });
+    fireEvent.click(within(card).getByRole('button', { name: 'Copy schedule' }));
+
+    expect(actions).toEqual([]);
+    expect(panelHarness.current.state.staff).toBe(initial.staff);
+    expect(within(card).getByRole('list', { name: 'Schedule periods' })).toHaveTextContent(
+      '00:00 to 00:30 · Rest · 0.5 hours',
+    );
+
+    fireEvent.click(within(card).getByRole('button', { name: 'Apply schedule' }));
+
+    const expectedSchedule = ['rest', ...Array(47).fill('work')];
+    expect(actions).toEqual([{
+      type: 'SET_STAFF_SCHEDULE', id: 'copy-target', schedule: expectedSchedule,
+    }]);
+    const [updatedTarget, unchangedSource] = panelHarness.current.state.staff;
+    expect(updatedTarget.schedule).toEqual(expectedSchedule);
+    expect(updatedTarget.schedule).toHaveLength(48);
+    expect(updatedTarget.schedule.filter(mode => mode === 'work')).toHaveLength(47);
+    expect(updatedTarget.schedule.filter(mode => mode === 'rest')).toHaveLength(1);
+    expect(unchangedSource.schedule).toBe(sourceSchedule);
+    expect(unchangedSource.schedule).toEqual([...Array(47).fill('work'), 'rest']);
+    expect(targetSchedule).toEqual(Array(48).fill('work'));
+  });
+
+  it.each([
+    ['Cancel schedule', 'Cancel schedule'],
+    ['Hide schedule', 'Hide schedule for Target'],
+  ])('%s abandons an offset copy without changing either saved schedule', (_label, buttonName) => {
+    const { initial, sourceSchedule, targetSchedule } = makeScheduleCopyState();
+    const actions = [];
+    renderStatefulScheduleCopyPanel(initial, actions);
+
+    const card = getStaffCard('copy-target');
+    fireEvent.click(within(card).getByRole('button', { name: 'Edit schedule for Target' }));
+    fireEvent.change(within(card).getByRole('combobox', { name: 'Copy from' }), {
+      target: { value: 'copy-source' },
+    });
+    fireEvent.change(within(card).getByRole('spinbutton', {
+      name: 'Offset (half-hours; positive later, negative earlier)',
+    }), {
+      target: { value: '1' },
+    });
+    fireEvent.click(within(card).getByRole('button', { name: 'Copy schedule' }));
+    fireEvent.click(within(card).getByRole('button', { name: buttonName }));
+
+    expect(actions).toEqual([]);
+    expect(panelHarness.current.state.staff).toBe(initial.staff);
+    expect(initial.staff[0].schedule).toBe(targetSchedule);
+    expect(initial.staff[0].schedule).toEqual(Array(48).fill('work'));
+    expect(initial.staff[1].schedule).toBe(sourceSchedule);
+    expect(initial.staff[1].schedule).toEqual([...Array(47).fill('work'), 'rest']);
   });
 
   it('does not disable hiring or show a legacy staff-slot denominator', () => {

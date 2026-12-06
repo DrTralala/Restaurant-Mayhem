@@ -133,6 +133,51 @@ describe('StaffScheduleEditor', () => {
     expect(onApply).not.toHaveBeenCalled();
   });
 
+  it('defaults the copy offset to zero half-hours and applies the unchanged source pattern', () => {
+    const sourceSchedule = Object.freeze([...Array(47).fill('work'), 'rest']);
+    const expectedSchedule = [...Array(47).fill('work'), 'rest'];
+    const source = { id: 's2', name: 'Anna', schedule: sourceSchedule };
+    const onApply = vi.fn();
+    render(<ScheduleHarness staffList={[worker, source]} onApply={onApply} />);
+
+    expect(screen.getByRole('spinbutton', { name: 'Offset (half-hours; positive later, negative earlier)' })).toHaveValue(0);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Copy from' }), { target: { value: 's2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Copy schedule' }));
+
+    expect(onApply).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Apply schedule' }));
+
+    expect(onApply).toHaveBeenCalledWith(expectedSchedule);
+    expect(onApply.mock.calls[0][0]).not.toBe(sourceSchedule);
+    expect(sourceSchedule).toEqual(expectedSchedule);
+  });
+
+  it('moves a 23:30 break to 00:00 with a one-slot offset and preserves every draft slot', () => {
+    const sourceSchedule = Object.freeze([...Array(47).fill('work'), 'rest']);
+    const expectedSchedule = ['rest', ...Array(47).fill('work')];
+    const source = { id: 's2', name: 'Anna', schedule: sourceSchedule };
+    const onApply = vi.fn();
+    render(<ScheduleHarness staffList={[worker, source]} onApply={onApply} />);
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'Copy from' }), { target: { value: 's2' } });
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Offset (half-hours; positive later, negative earlier)' }), { target: { value: '1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Copy schedule' }));
+
+    expect(screen.getByRole('list', { name: 'Schedule periods' })).toHaveTextContent(
+      '00:00 to 00:30 · Rest · 0.5 hours',
+    );
+    expect(onApply).not.toHaveBeenCalled();
+    expect(sourceSchedule).toEqual([...Array(47).fill('work'), 'rest']);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Apply schedule' }));
+
+    expect(onApply).toHaveBeenCalledWith(expectedSchedule);
+    expect(onApply.mock.calls[0][0]).toHaveLength(48);
+    expect(onApply.mock.calls[0][0].filter(mode => mode === 'rest')).toHaveLength(1);
+    expect(onApply.mock.calls[0][0].filter(mode => mode === 'work')).toHaveLength(47);
+    expect(sourceSchedule).toEqual([...Array(47).fill('work'), 'rest']);
+  });
+
   it('labels colliding same-name teammates distinctly and copies each saved schedule', () => {
     const sourceA = Object.freeze(['rest', 'rest', ...Array(46).fill('work')]);
     const sourceB = Object.freeze(Array(48).fill('rest'));

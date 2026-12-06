@@ -157,6 +157,12 @@ function normaliseDraft(schedule) {
   );
 }
 
+function offsetSchedule(schedule, offsetSlots) {
+  return Array.from({ length: STAFF_SCHEDULE_SLOT_COUNT }, (_, slot) =>
+    schedule[(slot - offsetSlots + STAFF_SCHEDULE_SLOT_COUNT) % STAFF_SCHEDULE_SLOT_COUNT]
+  );
+}
+
 /**
  * Derive display-only team coverage for the repeating day.
  *
@@ -285,6 +291,7 @@ export default function StaffScheduleEditor({
   const [fromSlot, setFromSlot] = useState('0');
   const [toSlot, setToSlot] = useState('16');
   const [copyStaffId, setCopyStaffId] = useState('');
+  const [copyOffset, setCopyOffset] = useState('0');
   const currentSchedule = controlled ? normaliseDraft(schedule) : internalSchedule;
   const staffKey = staff?.id || 'staff';
   const otherStaff = (Array.isArray(staffList) ? staffList : [])
@@ -295,6 +302,9 @@ export default function StaffScheduleEditor({
     copyLabelCounts.set(label, (copyLabelCounts.get(label) || 0) + 1);
   }
   const copySource = otherStaff.find(worker => String(worker.id) === copyStaffId);
+  const copyOffsetSlots = copyOffset === '' ? null : Number(copyOffset);
+  const validCopyOffset = Number.isInteger(copyOffsetSlots)
+    && Math.abs(copyOffsetSlots) < STAFF_SCHEDULE_SLOT_COUNT;
   const schedulePeriods = buildSchedulePeriods(currentSchedule);
   const scheduleTotals = getScheduleTotals(currentSchedule);
   const coveragePeriods = getTeamCoveragePeriods({
@@ -337,8 +347,8 @@ export default function StaffScheduleEditor({
   };
 
   const handleCopy = () => {
-    if (!copySource) return;
-    updateSchedule(getStaffSchedule(copySource));
+    if (!copySource || !validCopyOffset) return;
+    updateSchedule(offsetSchedule(getStaffSchedule(copySource), copyOffsetSlots));
   };
 
   const handleApply = () => {
@@ -472,11 +482,29 @@ export default function StaffScheduleEditor({
               })}
             </select>
           </label>
+          <label htmlFor={`schedule-copy-offset-${staffKey}`} style={{ ...TYPOGRAPHY.secondary, color: '#aab8cf', flex: '0 1 160px' }}>
+            <span style={{ display: 'block', marginBottom: 2 }}>Offset (half-hours; + later, − earlier)</span>
+            <input
+              id={`schedule-copy-offset-${staffKey}`}
+              aria-label="Offset (half-hours; positive later, negative earlier)"
+              type="number"
+              min={-(STAFF_SCHEDULE_SLOT_COUNT - 1)}
+              max={STAFF_SCHEDULE_SLOT_COUNT - 1}
+              step="1"
+              value={copyOffset}
+              aria-invalid={!validCopyOffset}
+              onChange={event => {
+                setCopyOffset(event.target.value);
+                setError(null);
+              }}
+              style={controlStyle()}
+            />
+          </label>
           <button
             type="button"
             onClick={handleCopy}
-            disabled={!copySource}
-            style={{ ...TYPOGRAPHY.control, background: copySource ? '#253b59' : '#333', color: copySource ? '#dbe9ff' : '#777', border: '1px solid #416187', borderRadius: 4, padding: '5px 10px', cursor: copySource ? 'pointer' : 'not-allowed' }}
+            disabled={!copySource || !validCopyOffset}
+            style={{ ...TYPOGRAPHY.control, background: copySource && validCopyOffset ? '#253b59' : '#333', color: copySource && validCopyOffset ? '#dbe9ff' : '#777', border: '1px solid #416187', borderRadius: 4, padding: '5px 10px', cursor: copySource && validCopyOffset ? 'pointer' : 'not-allowed' }}
           >
             Copy schedule
           </button>
