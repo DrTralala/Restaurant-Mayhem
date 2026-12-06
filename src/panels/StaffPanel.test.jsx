@@ -476,6 +476,79 @@ describe('StaffPanel', () => {
     expect(within(card).getByRole('list', { name: 'Schedule totals' })).toHaveTextContent(/Rest:\s*0 hours/);
   });
 
+  it('previews break-space demand without changing the rota or amenity slots on Cancel or Hide', () => {
+    const scheduleWithBreak = Array(48).fill('work');
+    scheduleWithBreak[20] = 'rest';
+    const ptoSchedule = [...scheduleWithBreak];
+    ptoSchedule.fill('pto', 30, 44);
+    const staff = [
+      { id: 'cook', name: 'Marco', role: 'cook', skill: 3, morale: 80, salary: 200, schedule: scheduleWithBreak },
+      { id: 'waiter', name: 'Anna', role: 'waiter', skill: 3, morale: 80, salary: 150, schedule: scheduleWithBreak },
+      { id: 'janitor', name: 'Luca', role: 'janitor', skill: 3, morale: 80, salary: 120, schedule: ptoSchedule },
+    ];
+    const amenities = [
+      {
+        id: 'couch', type: 'couch',
+        slots: [
+          { index: 0, reservedBy: null, occupiedBy: null },
+          { index: 1, reservedBy: null, occupiedBy: null },
+        ],
+      },
+      { id: 'bed', type: 'bed', slots: [{ index: 0, reservedBy: null, occupiedBy: null }] },
+    ];
+    const savedSchedules = staff.map(worker => [...worker.schedule]);
+    const savedAmenitySlots = structuredClone(amenities.map(amenity => amenity.slots));
+    const dispatch = vi.fn();
+    useGameState.mockReturnValue(makeState({ staff, staffAmenities: amenities }));
+    useDispatch.mockReturnValue(dispatch);
+
+    render(<StaffPanel />);
+    const card = getStaffCard('cook');
+    const moveBreak = () => {
+      fireEvent.change(within(card).getByRole('combobox', { name: 'Duty' }), { target: { value: 'work' } });
+      fireEvent.change(within(card).getByRole('combobox', { name: 'From' }), { target: { value: '20' } });
+      fireEvent.change(within(card).getByRole('combobox', { name: 'To' }), { target: { value: '21' } });
+      fireEvent.click(within(card).getByRole('button', { name: 'Set range' }));
+      fireEvent.change(within(card).getByRole('combobox', { name: 'Duty' }), { target: { value: 'rest' } });
+      fireEvent.change(within(card).getByRole('combobox', { name: 'From' }), { target: { value: '4' } });
+      fireEvent.change(within(card).getByRole('combobox', { name: 'To' }), { target: { value: '5' } });
+      fireEvent.click(within(card).getByRole('button', { name: 'Set range' }));
+    };
+    const forecast = () => within(card).getByRole('list', { name: 'Break-space forecast by half-hour' });
+    const row = (time, expected) => {
+      const match = within(forecast()).getAllByRole('listitem')
+        .find(item => item.textContent.startsWith(time));
+      expect(match).toBeTruthy();
+      expect(match).toHaveTextContent(expected);
+    };
+
+    fireEvent.click(within(card).getByRole('button', { name: 'Edit schedule for Marco' }));
+    expect(within(card).getByText('Installed rest-place capacity: 2 places.')).toBeInTheDocument();
+    expect(within(card).getByText(/not real occupancy.*does not model pathfinding.*does not reserve seats/i))
+      .toBeInTheDocument();
+    row('10:00 to 10:30', /Break demand 3 → 3 \/ 2 places.*Shortfall 1 → 1.*Scheduled Work 0 → 0/);
+    moveBreak();
+    row('10:00 to 10:30', /Break demand 3 → 2 \/ 2 places.*Shortfall 1 → 0.*Scheduled Work 0 → 1/);
+    row('02:00 to 02:30', /Break demand 0 → 1 \/ 2 places.*Shortfall 0 → 0.*Scheduled Work 3 → 2/);
+    row('15:00 to 15:30', /Break demand 0 → 0 \/ 2 places.*Shortfall 0 → 0.*Scheduled Work 2 → 2/);
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(staff.map(worker => worker.schedule)).toEqual(savedSchedules);
+    expect(amenities.map(amenity => amenity.slots)).toEqual(savedAmenitySlots);
+
+    fireEvent.click(within(card).getByRole('button', { name: 'Cancel schedule' }));
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(staff.map(worker => worker.schedule)).toEqual(savedSchedules);
+    expect(amenities.map(amenity => amenity.slots)).toEqual(savedAmenitySlots);
+
+    fireEvent.click(within(card).getByRole('button', { name: 'Edit schedule for Marco' }));
+    moveBreak();
+    fireEvent.click(within(card).getByRole('button', { name: 'Hide schedule for Marco' }));
+    expect(within(card).queryByRole('list', { name: 'Break-space forecast by half-hour' })).not.toBeInTheDocument();
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(staff.map(worker => worker.schedule)).toEqual(savedSchedules);
+    expect(amenities.map(amenity => amenity.slots)).toEqual(savedAmenitySlots);
+  });
+
   it('keeps invalid schedule drafts open with a readable reason and does not dispatch', () => {
     const dispatch = vi.fn();
     useGameState.mockReturnValue(makeState({

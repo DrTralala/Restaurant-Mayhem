@@ -9,6 +9,7 @@ import {
 import { isRestaurantOpen } from '../simulation/clock';
 import { humaniseIdentifier, TYPOGRAPHY } from '../typography';
 import { isStaffAmenityEligibleForDuty } from '../data/staffAmenities';
+import { getBreakSpaceForecast } from './staffSchedulePreview';
 
 const MODE_LABELS = Object.freeze({ work: 'Work', rest: 'Rest', pto: 'PTO' });
 const DAY_SECONDS = 24 * 60 * 60;
@@ -279,6 +280,7 @@ export default function StaffScheduleEditor({
   onCancel,
   dispatch,
   staffList = [],
+  staffAmenities = [],
   openHour,
   closeHour,
 }) {
@@ -313,6 +315,12 @@ export default function StaffScheduleEditor({
     schedule: currentSchedule,
     openHour,
     closeHour,
+  });
+  const breakSpaceForecast = getBreakSpaceForecast({
+    staffList,
+    staff,
+    schedule: currentSchedule,
+    staffAmenities,
   });
   const previewValidation = validateStaffSchedule(currentSchedule);
   const showOther = coveragePeriods.some(period => period.counts.other > 0);
@@ -566,6 +574,23 @@ export default function StaffScheduleEditor({
             <li key={period.start} style={{ overflowWrap: 'anywhere', marginBottom: 2 }}>
               {formatBoundaryTime(period.start)} to {formatBoundaryTime(period.end)} · {period.open ? 'Open' : 'Closed'} · Cooks {period.counts.cook}, Waiters {period.counts.waiter}, Janitors {period.counts.janitor}
               {showOther && `, Other ${period.counts.other}`}
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      <div style={{ marginTop: 10, background: '#0d1528', border: '1px solid #223d62', borderRadius: 5, padding: 8 }}>
+        <h5 style={{ ...TYPOGRAPHY.subheading, color: '#dbe9ff', margin: '0 0 4px' }}>Break-space forecast</h5>
+        <p style={{ ...TYPOGRAPHY.secondary, color: '#9da9bd', margin: '0 0 6px' }}>
+          Each half-hour compares Applied → Draft break demand against installed rest-place capacity, with the resulting shortfall and Scheduled Work. This is not real occupancy: it does not model pathfinding or promise staff can reach a preferred seat, and previewing does not reserve seats.
+        </p>
+        <p style={{ ...TYPOGRAPHY.secondary, color: '#c9d7ec', margin: '0 0 6px' }}>
+          {`Installed rest-place capacity: ${breakSpaceForecast.capacity} ${breakSpaceForecast.capacity === 1 ? 'place' : 'places'}.`}
+        </p>
+        <ul aria-label="Break-space forecast by half-hour" style={{ ...TYPOGRAPHY.secondary, color: '#c9d7ec', listStyle: 'none', padding: 0, margin: 0 }}>
+          {breakSpaceForecast.slots.map(slot => (
+            <li key={slot.slotIndex} style={{ overflowWrap: 'anywhere', marginBottom: 2 }}>
+              {`${formatBoundaryTime(slot.slotIndex)} to ${formatBoundaryTime(slot.slotIndex + 1)} · Break demand ${slot.appliedRestDemand} → ${slot.draftRestDemand} / ${breakSpaceForecast.capacity} ${breakSpaceForecast.capacity === 1 ? 'place' : 'places'} · Shortfall ${slot.appliedShortfall} → ${slot.draftShortfall} · Scheduled Work ${slot.appliedWorkCount} → ${slot.draftWorkCount}`}
             </li>
           ))}
         </ul>

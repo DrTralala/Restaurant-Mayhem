@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { getNextScheduledDutyChange, getScheduledRoleCounts } from './staffSchedulePreview';
+import {
+  getBreakSpaceForecast,
+  getNextScheduledDutyChange,
+  getScheduledRoleCounts,
+} from './staffSchedulePreview';
 import { RUSH_PERIODS } from '../simulation/clock';
 
 const allWork = () => Array(48).fill('work');
@@ -170,5 +174,62 @@ describe('getScheduledRoleCounts', () => {
     expect(Object.isFrozen(staff)).toBe(true);
     expect(Object.isFrozen(worker)).toBe(true);
     expect(Object.isFrozen(schedule)).toBe(true);
+  });
+});
+
+describe('getBreakSpaceForecast', () => {
+  it('compares applied and draft half-hour rest demand with rest-place capacity and Work coverage', () => {
+    const scheduleWithBreak = allWork();
+    scheduleWithBreak[20] = 'rest';
+    const ptoSchedule = allWork();
+    ptoSchedule.fill('pto', 30, 44);
+    ptoSchedule[20] = 'rest';
+    const staff = [
+      { id: 'cook', role: 'cook', schedule: scheduleWithBreak },
+      { id: 'waiter', role: 'waiter', schedule: scheduleWithBreak },
+      { id: 'janitor', role: 'janitor', schedule: ptoSchedule },
+    ];
+    const draft = [...scheduleWithBreak];
+    draft[20] = 'work';
+    draft[4] = 'rest';
+    const amenities = [
+      { id: 'couch', type: 'couch', slots: [{ occupiedBy: null }, { reservedBy: null }] },
+      { id: 'bed', type: 'bed', slots: [{ occupiedBy: null }] },
+    ];
+
+    const forecast = getBreakSpaceForecast({
+      staffList: staff,
+      staff: staff[0],
+      schedule: draft,
+      staffAmenities: amenities,
+    });
+
+    expect(forecast.capacity).toBe(2);
+    expect(forecast.slots).toHaveLength(48);
+    expect(forecast.slots[20]).toEqual({
+      slotIndex: 20,
+      appliedRestDemand: 3,
+      draftRestDemand: 2,
+      appliedShortfall: 1,
+      draftShortfall: 0,
+      appliedWorkCount: 0,
+      draftWorkCount: 1,
+    });
+    expect(forecast.slots[4]).toEqual({
+      slotIndex: 4,
+      appliedRestDemand: 0,
+      draftRestDemand: 1,
+      appliedShortfall: 0,
+      draftShortfall: 0,
+      appliedWorkCount: 3,
+      draftWorkCount: 2,
+    });
+    expect(forecast.slots[30]).toMatchObject({
+      appliedRestDemand: 0,
+      draftRestDemand: 0,
+      appliedWorkCount: 2,
+      draftWorkCount: 2,
+    });
+    expect(amenities[0].slots).toEqual([{ occupiedBy: null }, { reservedBy: null }]);
   });
 });

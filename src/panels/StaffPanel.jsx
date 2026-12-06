@@ -718,6 +718,7 @@ export default function StaffPanel({ onLocateStaff, locateDisabled = false, loca
             <StaffScheduleEditor
               staff={s}
               staffList={staff}
+              staffAmenities={state.staffAmenities}
               schedule={scheduleDraft || getStaffSchedule(s)}
               openHour={state.restaurant?.openHour}
               closeHour={state.restaurant?.closeHour}
