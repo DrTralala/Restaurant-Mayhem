@@ -13,6 +13,20 @@ function state(careerRun = null, gameTime = 36000, reputation = 1) {
 }
 
 describe('CareerPanel', () => {
+  it('offers both scenario-sourced starts and passes the selected Lunch Shift identity', () => {
+    state();
+    const onStartRequested = vi.fn();
+    render(<CareerPanel onStartRequested={onStartRequested} />);
+    expect(screen.getByRole('heading', { name: 'Career' })).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Career scenarios' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Opening Week' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Lunch Shift' })).toBeInTheDocument();
+    expect(screen.getByText(/80 fulfilled, paid meals/)).toBeInTheDocument();
+    expect(screen.getByText(/5 fulfilled, paid meals/)).toBeInTheDocument();
+    expect(screen.getByText(/Day 1, 10:00 AM → Day 1, 2:00 PM/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Start Lunch Shift' }));
+    expect(onStartRequested).toHaveBeenCalledWith('lunch-shift');
+  });
   it('briefs sandbox players on goals, seven full days, normal starter conditions and replacement', () => {
     state();
     const onStartRequested = vi.fn();
@@ -28,7 +42,7 @@ describe('CareerPanel', () => {
     expect(screen.getByText(/development server/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Start Opening Week' }));
     expect(onStartRequested).toHaveBeenCalledTimes(1);
-    expect(onStartRequested).toHaveBeenCalledWith();
+    expect(onStartRequested).toHaveBeenCalledWith('opening-week');
   });
   it('requests the controlled start route without replacing state or touching storage on cancellation', () => {
     state();
@@ -81,7 +95,7 @@ describe('CareerPanel', () => {
     const terminal = evaluateCareerRun({ ...fresh(), paidMeals: 80 }, { gameTime: 640800, reputation: 2.13 });
     state(continueCareerAsSandbox(terminal), 700000, 1);
     render(<CareerPanel onStartRequested={() => {}} />);
-    expect(screen.getByText('Playing as sandbox')).toBeInTheDocument();
+    expect(screen.getByText(/Playing as sandbox/)).toBeInTheDocument();
     expect(screen.getByText(/Reputation: 2.13/)).toBeInTheDocument();
     expect(screen.queryByText(/Remaining:/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Show result' })).not.toBeInTheDocument();

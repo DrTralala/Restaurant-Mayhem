@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { useGameState, useDispatch } from '../state/GameContext';
 import { TYPOGRAPHY } from '../typography';
-import { isCareerDecisionPending } from '../simulation/careerRun';
+import { getCareerSummary, isCareerDecisionPending } from '../simulation/careerRun';
 
 const speeds = [1, 2, 4];
 
@@ -15,6 +15,7 @@ export default function SpeedControls({ onFit }) {
   const state = useGameState();
   const dispatch = useDispatch();
   const decisionPending = isCareerDecisionPending(state);
+  const career = getCareerSummary(state.careerRun, state.restaurant || {});
 
   useEffect(() => {
     const onKeyDown = event => {
@@ -61,7 +62,7 @@ export default function SpeedControls({ onFit }) {
         </button>
       ))}
       <button onClick={onFit} style={btnStyle}>Fit</button>
-      {decisionPending && <span style={TYPOGRAPHY.secondary}>Paused for Opening Week decision</span>}
+      {decisionPending && <span style={TYPOGRAPHY.secondary}>Paused for {career?.title ?? 'career'} decision</span>}
     </div>
   );
 }

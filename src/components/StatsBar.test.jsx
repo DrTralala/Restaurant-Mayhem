@@ -39,6 +39,19 @@ it.each([[640739, '0d 0h 2m'], [640740, '0d 0h 1m'], [640799.9, 'Under 1 minute'
   },
 );
 
+it('uses the active scenario title, deadline and targets in the progress bar', () => {
+  state.careerRun = createCareerRun({ scenarioId: 'lunch-shift', runId: 'lunch-hud', startedAt: 36000 });
+  state.restaurant.gameTime = 36000;
+  state.restaurant.reputation = 1;
+
+  render(<StatsBar />);
+
+  const tracker = screen.getByRole('button', { name: 'Lunch Shift progress' });
+  expect(tracker).toHaveTextContent('Lunch Shift · Paid meals: 0 / 5');
+  expect(tracker).toHaveTextContent('Reputation: 1.00 / 1.01 — below target');
+  expect(tracker).toHaveTextContent('Deadline: Day 1, 2:00 PM');
+});
+
 it.each([
   ['null', null],
   ['undefined', undefined],

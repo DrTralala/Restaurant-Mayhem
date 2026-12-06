@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import SpeedControls from './SpeedControls';
+import { createCareerRun, evaluateCareerRun } from '../simulation/careerRun';
 
 const { dispatch, gameState } = vi.hoisted(() => ({
   dispatch: vi.fn(),
@@ -23,6 +24,17 @@ describe('SpeedControls', () => {
     expect(screen.getByRole('button', { name: '1x' }).parentElement).toHaveStyle({
       background: '#000000',
     });
+  });
+
+  it('names the selected scenario in the decision-pause status', () => {
+    const run = createCareerRun({ scenarioId: 'lunch-shift', runId: 'paused-lunch', startedAt: 36000 });
+    gameState.current = { paused: false, speed: 1,
+      restaurant: { gameTime: 50400, reputation: 1 },
+      careerRun: evaluateCareerRun(run, { gameTime: 50400, reputation: 1 }),
+    };
+    render(<SpeedControls />);
+
+    expect(screen.getByText('Paused for Lunch Shift decision')).toBeInTheDocument();
   });
 
   it('requests a whole-layout fit from the bottom control row', () => {

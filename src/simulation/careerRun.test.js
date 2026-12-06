@@ -52,6 +52,39 @@ describe('Opening Week creation', () => {
   ])('rejects invalid creation %j', overrides => expect(() => fresh(overrides)).toThrow());
 });
 
+describe('Lunch Shift creation and measured deadline', () => {
+  it('creates the calibrated four-hour scenario without changing Opening Week', () => {
+    const lunchShift = getCareerScenario('lunch-shift');
+    expect(lunchShift).toMatchObject({
+      id: 'lunch-shift', revision: 1, title: 'Lunch Shift', startAt: 36000,
+      durationSeconds: 14400, targets: { paidMeals: 5, reputation: 1.01 },
+    });
+    expect(createCareerRun({ scenarioId: 'lunch-shift', runId: 'lunch', startedAt: 36000 }))
+      .toMatchObject({ scenarioId: 'lunch-shift', startedAt: 36000, deadlineAt: 50400,
+        targets: { paidMeals: 5, reputation: 1.01 } });
+    expect(OPENING_WEEK_SCENARIO).toMatchObject({ durationSeconds: 604800,
+      targets: { paidMeals: 80, reputation: 2 } });
+  });
+  it('counts payment exactly at the Day 1, 2:00 PM deadline but not one eight-second tick late', () => {
+    const run = () => createCareerRun({ scenarioId: 'lunch-shift', runId: 'boundary', startedAt: 36000 });
+    expect(applyCareerPaidVisit(run(), visit({ paidAt: 50400 })).paidMeals).toBe(1);
+    expect(applyCareerPaidVisit(run(), visit({ paidAt: 50408 })).paidMeals).toBe(0);
+    expect(evaluateCareerRun(run(), { gameTime: 50408, reputation: 1.1 }))
+      .toMatchObject({ status: 'invalid', result: null, issue: 'invalid-career-data' });
+  });
+  it('sources the Lunch Shift title and formatted deadline from its scenario summary', () => {
+    const run = createCareerRun({ scenarioId: 'lunch-shift', runId: 'summary', startedAt: 36000 });
+    expect(getCareerSummary(run, { gameTime: 36000, reputation: 1 })).toMatchObject({
+      title: 'Lunch Shift', deadlineAt: 50400, deadlineLabel: 'Day 1, 2:00 PM',
+      durationSeconds: 14400,
+      criteria: [
+        { id: 'paid-meals', actual: 0, target: 5, passed: false, provisional: true },
+        { id: 'reputation', actual: 1, target: 1.01, passed: false, provisional: true },
+      ],
+    });
+  });
+});
+
 describe('single canonical paid visits', () => {
   it('counts custom and authored dishes per member, without mutating input', () => {
     const run = Object.freeze(fresh());
@@ -265,7 +298,9 @@ describe('summary selector', () => {
   it('returns null for sandbox and provisional live values before deadline', () => {
     expect(getCareerSummary(null, { gameTime: 36000, reputation: 1 })).toBeNull();
     expect(getCareerSummary({ ...fresh(), paidMeals: 80 }, { gameTime: 640799.5, reputation: 1.999 })).toEqual({
-      title: 'Opening Week', status: 'active', deadlineAt: 640800, remainingSeconds: 0.5,
+      scenarioId: 'opening-week', scenarioRevision: 1, title: 'Opening Week', status: 'active',
+      startedAt: 36000, startLabel: 'Day 1, 10:00 AM', durationSeconds: 604800,
+      deadlineAt: 640800, deadlineLabel: 'Day 8, 10:00 AM', remainingSeconds: 0.5,
       criteria: [
         { id: 'paid-meals', actual: 80, target: 80, passed: true, provisional: true },
         { id: 'reputation', actual: 1.999, target: 2, passed: false, provisional: true },

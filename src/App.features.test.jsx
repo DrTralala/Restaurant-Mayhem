@@ -27,8 +27,11 @@ vi.mock('./canvas/RestaurantCanvas', () => ({ default: function Canvas({
         foodDeadlineAt: state.restaurant.gameTime + 30, foodPatienceBudget: 30 }],
     } })}>Create pending food target</button>
     <button onClick={() => dispatch({ type: 'TICK', nextState: { ...state,
-      restaurant: { ...state.restaurant, gameTime: 640800, day: 8 },
-      careerRun: evaluateCareerRun(state.careerRun, { gameTime: 640800, reputation: 1 }),
+      restaurant: { ...state.restaurant, gameTime: state.careerRun.deadlineAt,
+        day: Math.floor(state.careerRun.deadlineAt / 86400) + 1 },
+      careerRun: evaluateCareerRun(state.careerRun, {
+        gameTime: state.careerRun.deadlineAt, reputation: state.restaurant.reputation,
+      }),
     } })}>Complete synthetic career</button>
     <button data-testid="locate-result-success"
       onClick={() => {
@@ -52,7 +55,7 @@ vi.mock('./canvas/RestaurantCanvas', () => ({ default: function Canvas({
 beforeEach(() => { localStorage.clear(); vi.restoreAllMocks(); });
 function startCareer() {
   fireEvent.click(screen.getByRole('button', { name: 'Management' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Opening Week', exact: true }));
+  fireEvent.click(screen.getByRole('button', { name: 'Career', exact: true }));
   fireEvent.click(screen.getByRole('button', { name: 'Start Opening Week', exact: true }));
 }
 
@@ -71,7 +74,7 @@ describe('shared feature UI routes', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Continue as sandbox' }));
     expect(screen.getByTestId('run-status')).toHaveTextContent('continued');
   });
-  it('registers Contracts and Opening Week without changing an unconfirmed sandbox', () => {
+  it('registers Contracts and Career without changing an unconfirmed sandbox', () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
     render(<App />);
     startCareer();
@@ -164,6 +167,24 @@ describe('shared feature UI routes', () => {
     expect(next.careerRun.runId).not.toBe(first);
     expect(next.careerRun.paidMeals).toBe(0);
     expect(next.restaurant.gameTime).toBe(36000);
+  });
+  it('starts and retries Lunch Shift with its scenario identity and selected labels', () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'Management' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Career', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start Lunch Shift' }));
+    expect(confirm).toHaveBeenCalledWith(expect.stringMatching(/Start Lunch Shift/));
+    expect(JSON.parse(localStorage.getItem('restaurant-sim-save')).careerRun)
+      .toMatchObject({ scenarioId: 'lunch-shift', deadlineAt: 50400 });
+    expect(screen.getByRole('button', { name: /Lunch Shift progress/ })).toHaveTextContent(/0 \/ 5/);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Complete synthetic career' }));
+    expect(screen.getByRole('dialog', { name: 'Lunch Shift target missed' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry Lunch Shift' }));
+    expect(confirm).toHaveBeenLastCalledWith(expect.stringMatching(/Retry Lunch Shift/));
+    expect(JSON.parse(localStorage.getItem('restaurant-sim-save')).careerRun)
+      .toMatchObject({ scenarioId: 'lunch-shift', deadlineAt: 50400, paidMeals: 0 });
   });
   it('existing New game is explicitly confirmed sandbox replacement, including during a career', () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);

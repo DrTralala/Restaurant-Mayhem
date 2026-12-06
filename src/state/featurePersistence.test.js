@@ -7,7 +7,7 @@ import { acceptServiceContract } from '../simulation/serviceContracts';
 import {
   createDishOrderSnapshot, getResolvedDish, reconcileCookbookDiscoveries, reduceCookbookAction,
 } from '../simulation/cookbook';
-import { continueCareerAsSandbox, evaluateCareerRun } from '../simulation/careerRun';
+import { continueCareerAsSandbox, evaluateCareerRun, getCareerSummary } from '../simulation/careerRun';
 import { getResolvedDrink } from '../data/drinks';
 import { getStaffTaskDuration } from '../simulation/staffPerformance';
 import { findPreparationTarget } from '../simulation/preparationPosition';
@@ -41,6 +41,18 @@ function orderFixture({ serviceItemId = 'dish-1' } = {}) {
 }
 
 describe('strict feature persistence', () => {
+  it('restores the selected Lunch Shift identity, targets and deadline through a saved game', () => {
+    const raw = createCareerInitialState({ scenarioId: 'lunch-shift', runId: 'saved-lunch' });
+    expect(saveState(raw)).toBe(true);
+    const saved = loadState();
+    expect(saved.careerRun).toMatchObject({ scenarioId: 'lunch-shift', deadlineAt: 50400,
+      targets: { paidMeals: 5, reputation: 1.01 } });
+    const hydrated = hydrateState(saved, createInitialState());
+    expect(hydrated.careerRun).toMatchObject({ scenarioId: 'lunch-shift', runId: 'saved-lunch',
+      status: 'active', deadlineAt: 50400, targets: { paidMeals: 5, reputation: 1.01 } });
+    expect(getCareerSummary(hydrated.careerRun, hydrated.restaurant))
+      .toMatchObject({ title: 'Lunch Shift', deadlineLabel: 'Day 1, 2:00 PM' });
+  });
   it('starts a new sandbox with an empty day-1 sales branch', () => {
     const fresh = createInitialState();
     expect(fresh.menuSales).toEqual({

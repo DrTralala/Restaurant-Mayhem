@@ -5,7 +5,8 @@ import CareerResultDialog from './CareerResultDialog';
 
 afterEach(() => vi.restoreAllMocks());
 const summary = (overrides = {}) => ({
-  title: 'Opening Week', status: 'lost', deadlineAt: 640800, remainingSeconds: 0,
+  title: 'Opening Week', status: 'lost', startedAt: 36000, startLabel: 'Day 1, 10:00 AM',
+  durationSeconds: 604800, deadlineAt: 640800, deadlineLabel: 'Day 8, 10:00 AM', remainingSeconds: 0,
   criteria: [
     { id: 'paid-meals', actual: 73, target: 80, passed: false },
     { id: 'reputation', actual: 2.13, target: 2, passed: true },
@@ -29,6 +30,22 @@ describe('CareerResultDialog', () => {
     expect(screen.getByRole('button', { name: 'Retry Opening Week' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Continue as sandbox' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Settings' })).toBeInTheDocument();
+  });
+  it('sources result and Retry copy from the selected scenario summary', () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    render(<CareerResultDialog summary={summary({ title: 'Lunch Shift',
+      deadlineLabel: 'Day 1, 2:00 PM', durationSeconds: 14400,
+      criteria: [
+        { id: 'paid-meals', actual: 4, target: 5, passed: false },
+        { id: 'reputation', actual: 1, target: 1.01, passed: false },
+      ],
+    })} />);
+    const dialog = screen.getByRole('dialog', { name: 'Lunch Shift target missed' });
+    expect(within(dialog).getByRole('list', { name: 'Lunch Shift results' })).toBeInTheDocument();
+    expect(screen.getByText(/Evaluated: Day 1, 2:00 PM/)).toBeInTheDocument();
+    const retry = screen.getByRole('button', { name: 'Retry Lunch Shift' });
+    fireEvent.click(retry);
+    expect(confirm).toHaveBeenCalledWith(expect.stringMatching(/Retry Lunch Shift/));
   });
   it('explains a win without rewards or bankruptcy framing', () => {
     render(<CareerResultDialog summary={summary({ status: 'won', criteria: [

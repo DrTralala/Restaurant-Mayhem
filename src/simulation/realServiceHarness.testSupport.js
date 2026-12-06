@@ -199,10 +199,10 @@ function validatePreparation(preparation, strategy) {
 }
 
 export function createServiceFixture({ mode = 'contract', templateId = 'office-lunch', seed = 1, strategy = 'starter',
-  speed = 4, preparation = { id: 'starter', actions: [] } } = {}) {
+  scenarioId = 'opening-week', speed = 4, preparation = { id: 'starter', actions: [] } } = {}) {
   validatePreparation(preparation, strategy);
   let state = mode === 'career'
-    ? createCareerInitialState({ scenarioId: 'opening-week', runId: `real-week-${seed}` }) : createInitialState();
+    ? createCareerInitialState({ scenarioId, runId: `real-career-${scenarioId}-${seed}` }) : createInitialState();
   const startingFunds = state.restaurant.funds;
   const actions = [];
   state = applyAction(state, { type: 'SET_SPEED', speed }, actions);
@@ -264,10 +264,10 @@ export function createServiceFixture({ mode = 'contract', templateId = 'office-l
 }
 
 export function runRealService({ mode = 'contract', templateId = 'office-lunch', seed = 1,
-  strategy = 'starter', gameStep = 8, duration = null, maxWallMs = 120000, reloadAt = null,
+  strategy = 'starter', scenarioId = 'opening-week', gameStep = 8, duration = null, maxWallMs = 120000, reloadAt = null,
   finishPaidAtDeadline = false, acceptAtCareerEnd = false, preparation = { id: 'starter', actions: [] } } = {}) {
   let { state, actions, preparation: preparationReport } = createServiceFixture({ mode, templateId, seed,
-    strategy, preparation, speed: gameStep / 2 });
+    strategy, scenarioId, preparation, speed: gameStep / 2 });
   const startedAt = state.restaurant.gameTime;
   const deadlineAt = mode === 'career' ? state.careerRun.deadlineAt : state.serviceContracts.active.deadlineAt;
   const endAt = duration === null ? deadlineAt : Math.min(deadlineAt, startedAt + duration);
@@ -390,7 +390,8 @@ export function runRealService({ mode = 'contract', templateId = 'office-lunch',
   const contractCash = state.serviceContracts.results.reduce((sum, row) => sum + row.bonusPaid
     - (row.compensationPaid ?? 0), 0) + (state.serviceContracts.active?.depositPaid ?? 0);
   return { state, report: {
-    mode, templateId: mode === 'contract' ? templateId : null, seed, strategy, gameStep, movementRatio: 60,
+    mode, templateId: mode === 'contract' ? templateId : null, scenarioId: mode === 'career' ? scenarioId : null,
+    seed, strategy, gameStep, movementRatio: 60,
     status, navigationFault: state.navigationFault ?? null, ticks, wallMs: Math.round(performance.now() - startedWall),
     startedAt, endAt, gameTime: state.restaurant.gameTime,
     rulesVersion: result?.rulesVersion ?? state.serviceContracts.active?.rulesVersion ?? null,

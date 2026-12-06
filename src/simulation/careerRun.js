@@ -1,4 +1,6 @@
-import { getCareerScenario, OPENING_WEEK_SCENARIO } from '../data/careerScenarios';
+import {
+  formatCareerDateTime, getCareerScenario, OPENING_WEEK_SCENARIO,
+} from '../data/careerScenarios';
 
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const isId = value => typeof value === 'string' && value.trim().length > 0;
@@ -11,7 +13,7 @@ const isIssue = value => ['invalid-career-data', 'unsupported-career-version'].i
 export function createCareerRun({ scenarioId, runId, startedAt, paidVisitSequence = 0 }) {
   const scenario = getCareerScenario(scenarioId);
   if (!scenario || !isId(runId) || startedAt !== scenario.startAt || !isCounter(paidVisitSequence)) {
-    throw new Error('Invalid Opening Week creation');
+    throw new Error('Invalid career scenario creation');
   }
   return {
     schemaVersion: 1, runId, scenarioId, scenarioRevision: scenario.revision,
@@ -53,7 +55,7 @@ export function applyCareerPaidVisit(run, outcome) {
     && outcome.foodOutcome === 'delivered' && outcome.dish?.fulfilled === true
     && outcome.dish.paid === true && outcome.dish.chargedAmount > 0;
   const paidMeals = run.paidMeals + (qualifies ? 1 : 0);
-  if (!isCounter(paidMeals)) throw new Error('Opening Week meal counter exhausted');
+  if (!isCounter(paidMeals)) throw new Error('Career meal counter exhausted');
   return { ...run, paidMeals, lastPaidVisitSequence: outcome.sequence };
 }
 
@@ -94,10 +96,10 @@ export function continueCareerAsSandbox(run) {
   return { ...run, status: 'continued', needsDecision: false };
 }
 
-function invalidRun(issue, paidVisitSequence) {
+function invalidRun(issue, paidVisitSequence, scenario = OPENING_WEEK_SCENARIO) {
   return {
-    ...createCareerRun({ scenarioId: OPENING_WEEK_SCENARIO.id, runId: 'invalid-career',
-      startedAt: OPENING_WEEK_SCENARIO.startAt,
+    ...createCareerRun({ scenarioId: scenario.id, runId: 'invalid-career',
+      startedAt: scenario.startAt,
       paidVisitSequence: isCounter(paidVisitSequence) ? paidVisitSequence : 0 }),
     status: 'invalid', needsDecision: true, issue,
   };
@@ -147,19 +149,20 @@ function validRun(raw, { gameTime, paidVisitSequence }) {
 
 export function normaliseCareerRun(raw, { gameTime, paidVisitSequence }) {
   if (raw == null) return { run: null, warning: null };
+  const savedScenario = isRecord(raw) ? getCareerScenario(raw.scenarioId, raw.scenarioRevision) : null;
   const unsupported = isRecord(raw) && ((raw.schemaVersion !== undefined && raw.schemaVersion !== 1)
     || (raw.scenarioRevision !== undefined && raw.scenarioRevision !== 1));
   if (unsupported || !isRecord(raw) || raw.schemaVersion !== 1
     || !validRun(raw, { gameTime, paidVisitSequence })) {
     const warning = unsupported ? 'unsupported-career-version' : 'invalid-career-data';
-    return { run: invalidRun(warning, paidVisitSequence), warning };
+    return { run: invalidRun(warning, paidVisitSequence, savedScenario ?? OPENING_WEEK_SCENARIO), warning };
   }
   // Copy only the bounded durable schema: never retain checkpoint/event-history extras.
   const run = {
     schemaVersion: 1, runId: raw.runId, scenarioId: raw.scenarioId,
     scenarioRevision: raw.scenarioRevision, status: raw.status,
     startedAt: raw.startedAt, deadlineAt: raw.deadlineAt,
-    targets: OPENING_WEEK_SCENARIO.targets, paidMeals: raw.paidMeals,
+    targets: savedScenario.targets, paidMeals: raw.paidMeals,
     lastPaidVisitSequence: raw.lastPaidVisitSequence, needsDecision: raw.needsDecision,
     result: raw.result === null ? null
       : freezeResult(raw.result.outcome, raw.result.evaluatedAt, raw.result.criteria),
@@ -170,8 +173,12 @@ export function normaliseCareerRun(raw, { gameTime, paidVisitSequence }) {
 
 export function getCareerSummary(run, { gameTime, reputation }) {
   if (!run) return null;
+  const scenario = getCareerScenario(run.scenarioId, run.scenarioRevision) ?? OPENING_WEEK_SCENARIO;
   return {
-    title: OPENING_WEEK_SCENARIO.title, status: run.status, deadlineAt: run.deadlineAt,
+    scenarioId: scenario.id, scenarioRevision: scenario.revision, title: scenario.title,
+    status: run.status, startedAt: run.startedAt, startLabel: formatCareerDateTime(run.startedAt),
+    durationSeconds: scenario.durationSeconds, deadlineAt: run.deadlineAt,
+    deadlineLabel: formatCareerDateTime(run.deadlineAt),
     remainingSeconds: Math.max(0, run.deadlineAt - gameTime),
     criteria: run.status === 'active'
       ? getCriteria(run, reputation).map(criterion => ({ ...criterion, provisional: true }))

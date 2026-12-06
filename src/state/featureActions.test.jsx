@@ -56,6 +56,21 @@ describe('shared feature defaults and actions', () => {
       careerRun: { runId: 'run-b', paidMeals: 0, status: 'active' } });
     expect(gameReducer(gameReducer(createInitialState(), start), retry).careerRun.runId).toBe('run-a');
   });
+  it('starts and retries the same Lunch Shift scenario with a fresh run identity', () => {
+    const lunchStart = gameReducer(createInitialState(), { ...start, scenarioId: 'lunch-shift' });
+    expect(lunchStart).toMatchObject({ restaurant: { gameTime: 36000, funds: 600 },
+      careerRun: { scenarioId: 'lunch-shift', runId: 'run-a', deadlineAt: 50400,
+        targets: { paidMeals: 5, reputation: 1.01 } } });
+    const terminal = { ...lunchStart,
+      restaurant: { ...lunchStart.restaurant, gameTime: 50400 },
+      careerRun: evaluateCareerRun({ ...lunchStart.careerRun, paidMeals: 5 },
+        { gameTime: 50400, reputation: 1.01 }),
+    };
+    const retried = gameReducer(terminal, { type: 'RETRY_CAREER', expectedRunId: 'run-a',
+      runId: 'run-b', confirmedReplace: true });
+    expect(retried.careerRun).toMatchObject({ scenarioId: 'lunch-shift', runId: 'run-b',
+      deadlineAt: 50400, targets: { paidMeals: 5, reputation: 1.01 }, status: 'active' });
+  });
   it.each([undefined, 2])('does not retry an unsupported saved scenario revision %s', scenarioRevision => {
     const state = terminal();
     state.careerRun = { ...state.careerRun, scenarioRevision };

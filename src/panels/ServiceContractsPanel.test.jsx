@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { createInitialState } from '../state/initialState';
+import { createCareerRun, evaluateCareerRun } from '../simulation/careerRun';
 import { SERVICE_CONTRACT_RULES_VERSION, getServiceContractTemplate } from '../data/serviceContracts';
 import { acceptServiceContract, advanceServiceContractArrivals, recordServiceContractPaidVisit,
   selectServiceContractView, settleServiceContracts, withdrawServiceContract } from '../simulation/serviceContracts';
@@ -61,6 +62,15 @@ function completeHistoryContract(currentState, { day, status, templateId = 'offi
 }
 
 describe('ServiceContractsPanel', () => {
+  it('names the selected career while contracts are paused at its result', () => {
+    const run = createCareerRun({ scenarioId: 'lunch-shift', runId: 'blocked-lunch', startedAt: 36000 });
+    state = { ...state, restaurant: { ...state.restaurant, gameTime: 50400, reputation: 1 },
+      careerRun: evaluateCareerRun(run, { gameTime: 50400, reputation: 1 }) };
+    render(<ServiceContractsPanel />);
+
+    expect(screen.getByText('Contract paused — choose Continue in Lunch Shift to resume')).toBeInTheDocument();
+    expect(screen.getAllByText('Choose Continue in Lunch Shift before accepting').length).toBeGreaterThan(0);
+  });
   it('shows missing kitchen equipment and keeps contract acceptance advisory', () => {
     state.kitchenStations = [];
     render(<ServiceContractsPanel />);

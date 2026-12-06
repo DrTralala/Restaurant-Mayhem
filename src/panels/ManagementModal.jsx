@@ -20,7 +20,7 @@ const TABS = [
   { key: 'stats', label: 'Stats' },
   { key: 'hours', label: 'Hours' },
   { key: 'contracts', label: 'Contracts' },
-  { key: 'career', label: 'Opening Week' },
+  { key: 'career', label: 'Career' },
 ];
 
 export default function ManagementModal({ isOpen, onClose, onStartPlacement,

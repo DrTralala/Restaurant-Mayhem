@@ -1,5 +1,7 @@
 import { useGameState } from '../state/GameContext';
-import { OPENING_WEEK_SCENARIO } from '../data/careerScenarios';
+import {
+  CAREER_SCENARIOS, formatCareerDuration, getCareerScenarioTimeRange,
+} from '../data/careerScenarios';
 import { getCareerSummary } from '../simulation/careerRun';
 import { TYPOGRAPHY } from '../typography';
 
@@ -36,33 +38,49 @@ export default function CareerPanel({ onStartRequested, onShowResult }) {
   const active = summary?.status === 'active';
   const continued = summary?.status === 'continued';
   const canStart = !summary || continued;
-  const targets = OPENING_WEEK_SCENARIO.targets;
 
   return (
     <section style={{ ...TYPOGRAPHY.body, color: '#ccc', overflowWrap: 'anywhere' }}>
-      <h3 style={{ ...TYPOGRAPHY.heading, color: '#f0a500', marginTop: 0 }}>Opening Week</h3>
-      {continued && <p>Playing as sandbox</p>}
-      <p>Seven full days: Day 1, 10:00 AM → Day 8, 10:00 AM.</p>
-      {!summary && <ul>
-        <li>Serve at least {targets.paidMeals} fulfilled, paid meals.</li>
-        <li>Finish with at least {targets.reputation.toFixed(2)} reputation.</li>
-      </ul>}
+      <h3 style={{ ...TYPOGRAPHY.heading, color: '#f0a500', marginTop: 0 }}>
+        {summary?.title ?? 'Career'}
+      </h3>
+      {summary && <p>{formatCareerDuration(summary.durationSeconds)}: {summary.startLabel}
+        {' → '}{summary.deadlineLabel}.</p>}
+      {continued && <p>Playing as sandbox after {summary.title}</p>}
+
+      {canStart && <div role="group" aria-label="Career scenarios" style={{ display: 'grid', gap: 12 }}>
+        {CAREER_SCENARIOS.map(scenario => <section key={scenario.id} style={{
+          background: '#1a1a2e', border: '1px solid #0f3460', borderRadius: 8, padding: 12,
+        }}>
+          <h4 style={{ ...TYPOGRAPHY.heading, color: '#f0a500', margin: '0 0 8px' }}>{scenario.title}</h4>
+          <p style={{ marginTop: 0 }}>{formatCareerDuration(scenario.durationSeconds)}:
+            {' '}{getCareerScenarioTimeRange(scenario)}.</p>
+          <ul>
+            <li>Serve at least {scenario.targets.paidMeals} fulfilled, paid meals.</li>
+            <li>Finish with at least {scenario.targets.reputation.toFixed(2)} reputation.</li>
+          </ul>
+          <button type="button" style={buttonStyle}
+            onClick={() => onStartRequested?.(scenario.id)}>
+            Start {scenario.title}
+          </button>
+        </section>)}
+      </div>}
 
       {summary?.criteria && <div style={{
         background: '#1a1a2e', border: '1px solid #0f3460', borderRadius: 8, padding: 12,
       }}>
         {!active && <p style={{ marginTop: 0 }}>Archived result: {summary.criteria.every(c => c.passed)
           ? 'both targets met' : 'target missed'}</p>}
-        <ul aria-label={active ? 'Provisional Opening Week goals' : 'Archived Opening Week results'}
+        <ul aria-label={active ? `Provisional ${summary.title} goals` : `${summary.title} results`}
           style={{ margin: 0, paddingLeft: 20 }}>
           {summary.criteria.map(criterion => <li key={criterion.id}>{criterionText(criterion)}</li>)}
         </ul>
         {active && <p>Remaining: {remainingTime(summary.remainingSeconds)}</p>}
-        <p style={{ marginBottom: 0 }}>{active ? 'Deadline' : 'Evaluated'}: Day 8, 10:00 AM</p>
+        <p style={{ marginBottom: 0 }}>{active ? 'Deadline' : 'Evaluated'}: {summary.deadlineLabel}</p>
       </div>}
 
       {summary?.issue && <p>
-        Opening Week progress cannot be verified. This is not a win or loss.
+        {summary.title} progress cannot be verified. This is not a win or loss.
         {!continued && ' Continue this restaurant as sandbox, or start a new run.'}
       </p>}
 
@@ -81,16 +99,13 @@ export default function CareerPanel({ onStartRequested, onShowResult }) {
       </button>}
 
       {canStart && <>
-        <p>Start with the normal restaurant: $600, one star, starter staff, fixtures, menu and equipment,
+        <p>Each scenario starts with the normal restaurant: $600, one star, starter staff, fixtures, menu and equipment,
           open 24/7. Play starts immediately, unpaused at 1×.</p>
         <p style={TYPOGRAPHY.secondary}>
           Starting replaces your current restaurant and its local autosave. No backup is created.
           Repository Save game is available only on the development server; if available,
           cancel and save first to keep a separate copy. Cancel keeps this restaurant.
         </p>
-        <button type="button" style={buttonStyle} onClick={() => onStartRequested?.()}>
-          Start Opening Week
-        </button>
       </>}
     </section>
   );

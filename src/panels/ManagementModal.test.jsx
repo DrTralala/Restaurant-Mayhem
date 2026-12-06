@@ -42,7 +42,7 @@ vi.mock('./StatsPanel', () => ({ default: ({ onLocateTable, locateDisabled, loca
 vi.mock('./HoursPanel', () => ({ default: () => <div>Hours panel</div> }));
 vi.mock('./CareerPanel', () => ({ default: () => <div>Career panel</div> }));
 
-const SECTION_LABELS = ['Upgrades', 'Items', 'Staff', 'Milestones', 'Stats', 'Hours', 'Contracts', 'Opening Week'];
+const SECTION_LABELS = ['Upgrades', 'Items', 'Staff', 'Milestones', 'Stats', 'Hours', 'Contracts', 'Career'];
 
 function pressedSectionLabels() {
   return SECTION_LABELS.filter(label => (

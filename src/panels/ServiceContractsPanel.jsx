@@ -4,6 +4,7 @@ import { SERVICE_CONTRACT_PREP_SECONDS, SERVICE_CONTRACT_RULES_VERSION, getServi
 import { EQUIPMENT } from '../data/equipment';
 import { selectServiceContractView } from '../simulation/serviceContracts';
 import { secondsToGameTime } from '../simulation/clock';
+import { getCareerSummary } from '../simulation/careerRun';
 import { TYPOGRAPHY } from '../typography';
 
 const cardStyle = { background: '#1a1a2e', border: '1px solid #0f3460', borderRadius: 8,
@@ -25,7 +26,6 @@ const blockedLabels = {
   used_today: 'Available next day', invalid_clock: 'The game clock cannot start a contract',
   serial_exhausted: 'Contract instance limit reached — no further contracts can be accepted in this save',
   navigation_fault: 'Resolve the navigation fault before accepting',
-  career_decision: 'Choose Continue in Opening Week before accepting',
 };
 const warningLabels = {
   closed_at_arrival: 'Your current opening hours are closed for one or more arrivals.',
@@ -131,6 +131,7 @@ export default function ServiceContractsPanel() {
   const { active, latestResult, results, offers } = selectServiceContractView(state);
   const activeInstanceId = active?.instanceId ?? null;
   const decisionPending = state.careerRun?.needsDecision === true;
+  const careerTitle = getCareerSummary(state.careerRun, state.restaurant)?.title ?? 'career';
   const deadlineReached = active && state.restaurant.gameTime >= active.deadlineAt;
   const needed = active ? active.target - active.fulfilledCount : 0;
   const bestCase = active ? active.fulfilledCount + active.unresolvedCount : 0;
@@ -193,7 +194,7 @@ export default function ServiceContractsPanel() {
         <p style={secondaryStyle}>Contract payments are separate from meal takings; the reward includes any retained deposit.</p>
       </>}
     </details>
-    {decisionPending && <p style={{ color: '#f0a500' }}>Contract paused — choose Continue in Opening Week to resume</p>}
+    {decisionPending && <p style={{ color: '#f0a500' }}>Contract paused — choose Continue in {careerTitle} to resume</p>}
     <div role="status" aria-live="polite" style={{ position: 'absolute', width: 1, height: 1,
       overflow: 'hidden', clipPath: 'inset(50%)' }}>{announcement}</div>
 
@@ -303,7 +304,8 @@ export default function ServiceContractsPanel() {
         <p>Advisory only — acceptance is still allowed.</p>
       </div>}
       <p>Scheduled Work does not guarantee availability or coverage throughout service.</p>
-      {blockedReason && <p>{blockedLabels[blockedReason]}</p>}
+      {blockedReason && <p>{blockedReason === 'career_decision'
+        ? `Choose Continue in ${careerTitle} before accepting` : blockedLabels[blockedReason]}</p>}
       {reviewing === template.id ? <div ref={reviewConfirmationRef} tabIndex={-1}
         role="group" aria-label={`Confirm ${template.title}`}>
         <p>Receive {money(terms.deposit)} now and {money(terms.balance)} on success at the deadline.</p>
@@ -345,7 +347,7 @@ export function ServiceContractTracker({ onOpen }) {
     position: 'absolute', left: 8, bottom: 8, zIndex: 90,
     width: 'max-content', maxWidth: 'min(460px, calc(100% - 16px))', boxSizing: 'border-box',
     display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
-    <span style={{ minWidth: 0, flex: '1 1 220px', overflowWrap: 'anywhere' }}>{active.title} · {active.decisionPending ? 'Paused for Opening Week' : active.phase === 'preparing'
+    <span style={{ minWidth: 0, flex: '1 1 220px', overflowWrap: 'anywhere' }}>{active.title} · {active.decisionPending ? `Paused for ${getCareerSummary(state.careerRun, state.restaurant)?.title ?? 'career'}` : active.phase === 'preparing'
       ? 'Preparing' : `${Math.ceil(active.remainingSeconds / 60)} game minutes remaining`}
       {' · '}{active.fulfilledCount}/{active.target} fulfilled</span>
     <ActionButton onClick={onOpen}>View contracts</ActionButton>

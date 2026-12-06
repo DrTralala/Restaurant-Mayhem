@@ -53,14 +53,14 @@ export default function StatsBar({ onOpenCareer }) {
       </span>
     </div>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, background: '#16213e', minWidth: 0 }}>
-        {career && career.status !== 'continued' && <button type="button" aria-label="Opening Week progress"
+        {career && career.status !== 'continued' && <button type="button" aria-label={`${career.title} progress`}
           onClick={onOpenCareer} style={{ ...TYPOGRAPHY.secondary, flex: '1 1 260px', textAlign: 'left',
             whiteSpace: 'normal', overflowWrap: 'anywhere', padding: '6px 12px', border: '1px solid #0f3460',
             background: '#16213e', color: '#ddd', cursor: 'pointer' }}>
-          Opening Week · {career.criteria ? career.criteria.map(careerCriterionText).join(' · ')
+          {career.title} · {career.criteria ? career.criteria.map(careerCriterionText).join(' · ')
             : 'Progress cannot be verified'}
           {' · '}{career.needsDecision ? 'Decision required' : `${countdown} remaining (provisional)`}
-          {' · '}Deadline: Day 8, 10:00 AM
+          {' · '}Deadline: {career.deadlineLabel}
         </button>}
       </div>
     </>

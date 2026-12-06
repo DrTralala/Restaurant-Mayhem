@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef } from 'react';
+import { formatCareerDuration } from '../data/careerScenarios';
 import { TYPOGRAPHY } from '../typography';
 
 const buttonStyle = {
@@ -71,11 +72,12 @@ export default function CareerResultDialog({
 
   if (!open) return null;
   const invalid = summary.status === 'invalid';
-  const title = invalid ? 'Opening Week progress cannot be verified'
-    : summary.status === 'won' ? 'Opening Week complete' : 'Opening Week target missed';
+  const scenarioTitle = summary.title ?? 'Career';
+  const title = invalid ? `${scenarioTitle} progress cannot be verified`
+    : summary.status === 'won' ? `${scenarioTitle} complete` : `${scenarioTitle} target missed`;
   const retry = event => {
     const button = event.currentTarget;
-    if (!window.confirm('Retry Opening Week? This replaces your current restaurant and its local autosave. '
+    if (!window.confirm(`Retry ${scenarioTitle}? This replaces your current restaurant and its local autosave. `
       + 'No backup is created. Repository Save game is available only on the development server; '
       + 'if available, cancel and save first to keep a separate copy. '
       + 'This starts a fresh restaurant with zero career meals, unpaused at 1×. '
@@ -107,10 +109,11 @@ export default function CareerResultDialog({
         </p> : <>
           <p>{summary.status === 'won' ? 'Both targets were met at the deadline.'
             : 'One or both targets were not met at the deadline.'}</p>
-          <ul aria-label="Opening Week results" style={{ paddingLeft: 20 }}>
+          <ul aria-label={`${scenarioTitle} results`} style={{ paddingLeft: 20 }}>
             {summary.criteria.map(criterion => <li key={criterion.id}>{criterionText(criterion)}</li>)}
           </ul>
-          <p>Evaluated: Day 8, 10:00 AM. Seven full days after Day 1, 10:00 AM.</p>
+          <p>Evaluated: {summary.deadlineLabel}. {formatCareerDuration(summary.durationSeconds)}
+            {' '}after {summary.startLabel}.</p>
           <p>Debt and profit were not scored.</p>
         </>}
         <p>Continue keeps this restaurant and its frozen progress. It does not grant reward cash
@@ -118,8 +121,8 @@ export default function CareerResultDialog({
         <p id={explanationId}>An explicit choice is required. Escape or clicking outside will not resume play.</p>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
           {invalid
-            ? <button type="button" style={buttonStyle} onClick={() => onStartNew?.()}>Start new Opening Week</button>
-            : <button type="button" style={buttonStyle} onClick={retry}>Retry Opening Week</button>}
+            ? <button type="button" style={buttonStyle} onClick={() => onStartNew?.()}>Start new {scenarioTitle}</button>
+            : <button type="button" style={buttonStyle} onClick={retry}>Retry {scenarioTitle}</button>}
           <button type="button" style={{ ...buttonStyle, background: '#f0a500', color: '#111' }}
             onClick={() => onContinue?.()}>Continue as sandbox</button>
           <button type="button" style={buttonStyle} onClick={() => onOpenSettings?.()}>Settings</button>

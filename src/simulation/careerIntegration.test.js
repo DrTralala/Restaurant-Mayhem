@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createInitialState } from '../state/initialState';
-import { OPENING_WEEK_SCENARIO } from '../data/careerScenarios';
+import { getCareerScenario, OPENING_WEEK_SCENARIO } from '../data/careerScenarios';
 import * as career from './careerRun';
 import * as contracts from './serviceContracts';
 import * as movement from './movement';
@@ -11,11 +11,12 @@ import { advanceFixedStep } from './fixedStep';
 
 afterEach(() => vi.restoreAllMocks());
 const DEADLINE = 640800;
-function careerState(time) {
+function careerState(time, scenarioId = OPENING_WEEK_SCENARIO.id) {
   const initial = createInitialState();
   return { ...initial, restaurant: { ...initial.restaurant, gameTime: time, day: Math.floor(time / 86400) + 1 },
     paidVisitSequence: 0, serviceContracts: contracts.createServiceContractsState(),
-    careerRun: career.createCareerRun({ scenarioId: OPENING_WEEK_SCENARIO.id, runId: 'test-opening-week', startedAt: 36000 }),
+    careerRun: career.createCareerRun({ scenarioId, runId: `test-${scenarioId}`,
+      startedAt: getCareerScenario(scenarioId).startAt }),
     staff: [], tables: [], chairs: [], doors: [], cashierStations: [], kitchenStations: [], washStations: [], serviceTables: [] };
 }
 function contractAt(time) {
@@ -23,6 +24,16 @@ function contractAt(time) {
 }
 
 describe('real career and contract scheduling composition', () => {
+  it('closes Lunch Shift at its exact Day 1, 2:00 PM deadline without extending one tick', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(1);
+    const before = careerState(50400 - 8, 'lunch-shift');
+    const result = runTick(before, { gameDt: 16, movementDt: 0 });
+
+    expect(result.restaurant.gameTime).toBe(50400);
+    expect(result.careerRun).toMatchObject({ status: 'lost', needsDecision: true,
+      result: { evaluatedAt: 50400 } });
+    expect(runTick(result, { gameDt: 8, movementDt: 0 })).toBe(result);
+  });
   it.each([1, 2, 4])('stops fixed-step catch-up at speed %s with only the clipped movement budget', speed => {
     vi.spyOn(Math, 'random').mockReturnValue(0);
     const move = vi.spyOn(movement, 'advanceCharacterMovementBatch');

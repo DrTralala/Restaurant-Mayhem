@@ -12,6 +12,7 @@ import ManagementModal from './panels/ManagementModal';
 import MenuModal from './panels/MenuModal';
 import { ServiceContractTracker } from './panels/ServiceContractsPanel';
 import CareerResultDialog from './components/CareerResultDialog';
+import { getCareerScenario } from './data/careerScenarios';
 import { getCareerSummary, isCareerDecisionPending } from './simulation/careerRun';
 
 function AppInner() {
@@ -82,11 +83,14 @@ function AppSession() {
     setMenuOpen(false);
     setSettingsOpen(false);
   };
-  const startCareer = () => {
-    if (!window.confirm('Start Opening Week? This replaces your current restaurant and its local autosave. '
+  const startCareer = requestedScenarioId => {
+    const scenarioId = requestedScenarioId ?? state.careerRun?.scenarioId ?? 'opening-week';
+    const scenario = getCareerScenario(scenarioId);
+    if (!scenario) return;
+    if (!window.confirm(`Start ${scenario.title}? This replaces your current restaurant and its local autosave. `
       + 'No backup is created. Repository Save game is available only on the development server; '
       + 'if available, cancel and save first to keep a separate copy. Cancel keeps this restaurant.')) return;
-    dispatch({ type: 'START_CAREER', scenarioId: 'opening-week', runId: crypto.randomUUID(), confirmedReplace: true });
+    dispatch({ type: 'START_CAREER', scenarioId, runId: crypto.randomUUID(), confirmedReplace: true });
   };
   const blockedReason = fault ? 'A technical error still requires Settings recovery.'
     : state.navigationFault ? 'Layout conflicts still require recovery; automatic saving is disabled.'
