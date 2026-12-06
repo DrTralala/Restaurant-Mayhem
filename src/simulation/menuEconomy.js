@@ -1,9 +1,10 @@
 import { getResolvedDrink } from '../data/drinks';
-import { WALK_IN_ARCHETYPE_MIX } from '../data/customerArchetypes';
+import { getWalkInArchetypeMix } from '../data/customerArchetypes';
 import { clampReputation } from './balance';
 import { getResolvedDish } from './cookbook';
 import { getMenuSalesCount } from './menuSales';
 import { clampDishPrice, getDishValueAcceptance } from './dishPricing';
+import { isFoodieCampaignActive } from './foodieCampaign';
 
 export const SPENDING_TIER_RANGES = Object.freeze({
   budget: Object.freeze([6, 18]),
@@ -296,6 +297,7 @@ function estimateDemandFromBaskets(state, baskets) {
   const dishProbabilities = new Map();
   const drinkProbabilities = new Map();
   const tierMix = getSpendingTierProbabilities(state?.restaurant?.reputation);
+  const archetypeMix = getWalkInArchetypeMix(isFoodieCampaignActive(state?.restaurant));
   let expectedGross = 0;
   const addProbability = (map, id, probability) => {
     map.set(id, (map.get(id) || 0) + probability);
@@ -309,7 +311,7 @@ function estimateDemandFromBaskets(state, baskets) {
       let kindWeightTotal = 0;
       for (const kind of groups.keys()) kindWeightTotal += ORDER_KIND_WEIGHTS[kind];
       if (!(kindWeightTotal > 0)) continue;
-      for (const [archetype, archetypeProbability] of Object.entries(WALK_IN_ARCHETYPE_MIX)) {
+      for (const [archetype, archetypeProbability] of Object.entries(archetypeMix)) {
         const customer = { spendingTier, spendingBudget, archetype };
         for (const [kind, group] of groups) {
           const { weights, total: basketWeightTotal } = getBasketWeightDistribution(

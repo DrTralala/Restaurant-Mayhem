@@ -15,6 +15,7 @@ import { resolveStaffAfterMovement } from '../simulation/staff';
 import { buildAffordableBaskets } from '../simulation/menuEconomy';
 import { prioritiseQueuedParty } from '../simulation/queuePriority';
 import { runTick } from '../simulation/gameLoop';
+import { spawnCustomers } from '../simulation/customers';
 
 beforeEach(() => { localStorage.clear(); vi.restoreAllMocks(); });
 function orderFixture({ serviceItemId = 'dish-1' } = {}) {
@@ -735,6 +736,39 @@ describe('strict feature persistence', () => {
     const afterRemainingGameTime = runTick(hydrated, { gameDt: 1_001, movementDt: 0 });
     expect(afterRemainingGameTime.restaurant).toMatchObject({ gameTime: 87_400, day: 2, walkInsPaused: false });
     expect(afterRemainingGameTime.restaurant).not.toHaveProperty('walkInsPausedUntil');
+  });
+
+  it('round-trips the absolute foodie campaign expiry without restarting its 24-hour timer', () => {
+    const raw = createInitialState();
+    const expiresAt = raw.restaurant.gameTime + 24 * 60 * 60;
+    raw.restaurant = {
+      ...raw.restaurant,
+      gameTime: expiresAt,
+      day: raw.restaurant.day + 1,
+      foodieCampaignExpiresAt: expiresAt,
+    };
+    raw.menuSales = { ...raw.menuSales, day: raw.restaurant.day };
+    raw.menuRefusals = { ...raw.menuRefusals, day: raw.restaurant.day };
+
+    expect(saveState(raw)).toBe(true);
+    const loaded = loadState();
+    expect(loaded.restaurant.foodieCampaignExpiresAt).toBe(expiresAt);
+    const hydrated = hydrateState(loaded, createInitialState());
+    expect(hydrated.restaurant.foodieCampaignExpiresAt).toBe(expiresAt);
+
+    const rolls = [0, 0, 0.4, 0, 0, 0];
+    vi.spyOn(Math, 'random').mockImplementation(() => rolls.shift());
+    const atExpiry = spawnCustomers(hydrated, 60);
+
+    expect(atExpiry.restaurant.foodieCampaignExpiresAt).toBe(expiresAt);
+    expect(atExpiry.queue[0].members[0].archetype).toBe('regular');
+  });
+
+  it.each([-1, null, 'tomorrow', Infinity])('rejects invalid foodie campaign expiry %s', value => {
+    const raw = createInitialState();
+    raw.restaurant = { ...raw.restaurant, foodieCampaignExpiresAt: value };
+
+    expect(() => validateSavedState(raw)).toThrow(/foodieCampaignExpiresAt/);
   });
 
   it.each([null, -1, 'later', Infinity])('rejects an invalid walk-in pause expiry %s', value => {

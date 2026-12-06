@@ -478,6 +478,26 @@ describe('affordable weighted menu selection', () => {
     expect(selected.affordability).toEqual(baseline.affordability);
   });
 
+  it('uses the active campaign mix for menu demand forecasts and price drafts', () => {
+    const baseline = getMenuAnalysis(menuState);
+    const campaignState = {
+      ...menuState,
+      restaurant: {
+        ...menuState.restaurant,
+        gameTime: 36_000,
+        foodieCampaignExpiresAt: 36_001,
+      },
+    };
+    const campaign = getMenuAnalysis(campaignState);
+    const campaignDraft = getMenuAnalysis(campaignState, {
+      kind: 'dish', id: 'premium', price: 35,
+    });
+
+    expect(campaign.demandProbabilities.dishes.get('premium'))
+      .toBeGreaterThan(baseline.demandProbabilities.dishes.get('premium'));
+    expect(campaignDraft.expectedGrossPer100).not.toBe(baseline.expectedGrossPer100);
+  });
+
   it.each(['suspended', 'thresholded'])(
     'keeps a %s featured dish selected but unavailable to new walk-ins', restriction => {
       const state = withOwnedAuthoredDishes({
@@ -843,7 +863,7 @@ describe('batch menu demand', () => {
 
     vi.resetModules();
     vi.doMock('../data/customerArchetypes', () => ({
-      WALK_IN_ARCHETYPE_MIX: { foodie: 1 },
+      getWalkInArchetypeMix: () => ({ foodie: 1 }),
     }));
 
     try {

@@ -80,6 +80,51 @@ function StatefulMenuPanel({ initial, actions }) {
   return <MenuPanel />;
 }
 
+describe('MenuPanel foodie campaign', () => {
+  it('advertises the fee, exact party odds and prospective expiry before purchase', () => {
+    const state = toastMenuState();
+    const dispatch = vi.fn();
+    useGameState.mockReturnValue(state);
+    useDispatch.mockReturnValue(dispatch);
+    const expectedFee = state.restaurant.funds
+      - gameReducer(state, { type: 'PURCHASE_FOODIE_CAMPAIGN' }).restaurant.funds;
+
+    render(<MenuPanel />);
+
+    const campaign = screen.queryByRole('region', { name: 'One-day foodie campaign' });
+    expect(campaign).toBeInTheDocument();
+    expect(campaign).toHaveTextContent(`Fee: $${expectedFee}`);
+    expect(campaign).toHaveTextContent('Lasts 24 in-game hours');
+    expect(campaign).toHaveTextContent('If purchased now, expires Day 2, 10:00 AM');
+    expect(campaign).toHaveTextContent(
+      'Regular: 2/6 parties · Foodie: 2/6 parties · Rusher: 1/6 parties · Influencer: 1/6 parties',
+    );
+
+    fireEvent.click(within(campaign).getByRole('button', { name: /Purchase.*foodie campaign/i }));
+    expect(dispatch).toHaveBeenCalledWith({ type: 'PURCHASE_FOODIE_CAMPAIGN' });
+  });
+
+  it('disables purchases while active or unaffordable and shows the stored expiry', () => {
+    const state = toastMenuState();
+    state.restaurant.foodieCampaignExpiresAt = state.restaurant.gameTime + 24 * 60 * 60;
+    useGameState.mockReturnValue(state);
+    useDispatch.mockReturnValue(vi.fn());
+
+    const { rerender } = render(<MenuPanel />);
+
+    const active = screen.getByRole('region', { name: 'One-day foodie campaign' });
+    expect(within(active).getByRole('button', { name: /Purchase.*foodie campaign/i })).toBeDisabled();
+    expect(active).toHaveTextContent('Active · expires Day 2, 10:00 AM');
+
+    const poor = toastMenuState({ funds: 0 });
+    useGameState.mockReturnValue(poor);
+    rerender(<MenuPanel />);
+    const unaffordable = screen.getByRole('region', { name: 'One-day foodie campaign' });
+    expect(within(unaffordable).getByRole('button', { name: /Purchase.*foodie campaign/i })).toBeDisabled();
+    expect(unaffordable).toHaveTextContent('Not enough funds');
+  });
+});
+
 describe('MenuPanel drinks', () => {
   beforeEach(() => {
     useGameState.mockReturnValue(toastMenuState());

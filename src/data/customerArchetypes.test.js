@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { WALK_IN_ARCHETYPES, WALK_IN_ARCHETYPE_MIX } from './customerArchetypes';
+import {
+  drawWalkInArchetype,
+  FOODIE_CAMPAIGN_ARCHETYPES,
+  FOODIE_CAMPAIGN_ARCHETYPE_MIX,
+  getWalkInArchetypeMix,
+  WALK_IN_ARCHETYPES,
+  WALK_IN_ARCHETYPE_MIX,
+} from './customerArchetypes';
 
 const EXPECTED_WALK_IN_ARCHETYPES = [
   'regular', 'regular', 'regular', 'foodie', 'rusher', 'influencer',
@@ -28,5 +35,26 @@ describe('walk-in archetypes', () => {
       influencer: 1 / 6,
     });
     expect(Object.isFrozen(WALK_IN_ARCHETYPE_MIX)).toBe(true);
+  });
+
+  it('uses the same six campaign slots for party sampling and exact forecast odds', () => {
+    expect(FOODIE_CAMPAIGN_ARCHETYPES).toEqual([
+      'regular', 'regular', 'foodie', 'foodie', 'rusher', 'influencer',
+    ]);
+    expect(getWalkInArchetypeMix(true)).toBe(FOODIE_CAMPAIGN_ARCHETYPE_MIX);
+    expect(FOODIE_CAMPAIGN_ARCHETYPE_MIX).toEqual({
+      regular: 2 / 6,
+      foodie: 2 / 6,
+      rusher: 1 / 6,
+      influencer: 1 / 6,
+    });
+    expect(Object.isFrozen(FOODIE_CAMPAIGN_ARCHETYPES)).toBe(true);
+    expect(Object.isFrozen(FOODIE_CAMPAIGN_ARCHETYPE_MIX)).toBe(true);
+
+    let draws = 0;
+    const sample = () => { draws += 1; return 0.4; };
+    expect(drawWalkInArchetype(sample, false)).toBe('regular');
+    expect(drawWalkInArchetype(sample, true)).toBe('foodie');
+    expect(draws).toBe(2);
   });
 });

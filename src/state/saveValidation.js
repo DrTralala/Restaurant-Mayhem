@@ -480,6 +480,7 @@ function validateRestaurant(state) {
     integer: true,
   });
   validateOptionalFinite(restaurant, 'walkInsPausedUntil', 'restaurant', { minimum: 0 });
+  validateOptionalFinite(restaurant, 'foodieCampaignExpiresAt', 'restaurant', { minimum: 0 });
   if (has(restaurant, 'walkInsPausedUntil') && restaurant.walkInsPaused !== true) {
     fail('restaurant.walkInsPausedUntil', 'requires walkInsPaused to be true');
   }

@@ -63,6 +63,7 @@ import { newSpatialIssues, quarantineNavigation } from '../simulation/navigation
 import { prioritiseQueuedParty } from '../simulation/queuePriority';
 import { STAFF_CLEANING_FOCUS_VALUES } from '../simulation/cleaningFocus';
 import { getRushableDish } from '../simulation/dishRush';
+import { purchaseFoodieCampaign } from '../simulation/foodieCampaign';
 
 function canAfford(state, cost) {
   return Number.isFinite(cost)
@@ -661,6 +662,8 @@ function reduceGameAction(state, action) {
         restaurant: { ...restaurant, walkInsPaused: true },
       };
     }
+    case 'PURCHASE_FOODIE_CAMPAIGN':
+      return purchaseFoodieCampaign(state);
     case 'SET_SEATING_POLICY': {
       if (!SEATING_POLICIES.has(action.policy) || !state.restaurant
         || typeof state.restaurant !== 'object' || Array.isArray(state.restaurant)) return state;

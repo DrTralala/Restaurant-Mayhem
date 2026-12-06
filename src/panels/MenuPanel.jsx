@@ -3,6 +3,7 @@ import { useGameState, useDispatch } from '../state/GameContext';
 import { EQUIPMENT } from '../data/equipment';
 import { MASTERY_PORTION_THRESHOLD } from '../data/cookbook';
 import { DRINKS, getResolvedDrink } from '../data/drinks';
+import { getWalkInArchetypeMix, WALK_IN_ARCHETYPES } from '../data/customerArchetypes';
 import { MENU_QUALITY_COST } from '../data/menuPricing';
 import { getDishPricing } from '../simulation/dishPricing';
 import {
@@ -14,6 +15,12 @@ import {
 } from '../simulation/menuEconomy';
 import { getMenuSalesCount, getMenuSalesGross } from '../simulation/menuSales';
 import { getMenuRefusal } from '../simulation/menuRefusals';
+import {
+  FOODIE_CAMPAIGN_DURATION_SECONDS,
+  FOODIE_CAMPAIGN_FEE,
+  isFoodieCampaignActive,
+} from '../simulation/foodieCampaign';
+import { secondsToGameTime } from '../simulation/clock';
 import { getCookbookEntryStatus, getNextCookbookDiscovery, getResolvedDish } from '../simulation/cookbook';
 import { isDishCompatibleWithStation } from '../simulation/cookingBatches';
 import { TYPOGRAPHY } from '../typography';
@@ -34,6 +41,25 @@ function formatCoverage(share) {
 
 function formatGrossSales(value) {
   return Number.isInteger(value) ? `${value}` : value.toFixed(2);
+}
+
+function formatGameDateTime(restaurant, gameTime) {
+  const now = Number.isFinite(restaurant?.gameTime) ? restaurant.gameTime : 0;
+  const currentDay = Number.isInteger(restaurant?.day)
+    ? restaurant.day : Math.floor(now / 86400) + 1;
+  const day = currentDay + Math.floor(gameTime / 86400) - Math.floor(now / 86400);
+  return `Day ${day}, ${secondsToGameTime(gameTime)}`;
+}
+
+const ARCHETYPE_LABELS = Object.freeze({
+  regular: 'Regular', foodie: 'Foodie', rusher: 'Rusher', influencer: 'Influencer',
+});
+
+function formatWalkInArchetypeOdds(mix) {
+  const slotCount = WALK_IN_ARCHETYPES.length;
+  return Object.entries(mix).map(([archetype, probability]) =>
+    `${ARCHETYPE_LABELS[archetype] || archetype}: ${Math.round(probability * slotCount)}/${slotCount} parties`,
+  ).join(' · ');
 }
 
 function grossSalesLabel(state, kind, id) {
@@ -64,6 +90,17 @@ export default function MenuPanel({ readOnly = false }) {
   const editingDish = editingDishId == null ? null : getResolvedDish(state, editingDishId);
   const hasManualSuspensions = ['suspendedDishIds', 'suspendedDrinkIds'].some(key =>
     Array.isArray(state.restaurant?.[key]) && state.restaurant[key].length > 0);
+  const foodieCampaignActive = isFoodieCampaignActive(state.restaurant);
+  const currentGameTime = Number.isFinite(state.restaurant?.gameTime)
+    ? state.restaurant.gameTime : 0;
+  const foodieCampaignExpiresAt = foodieCampaignActive
+    ? state.restaurant.foodieCampaignExpiresAt
+    : currentGameTime + FOODIE_CAMPAIGN_DURATION_SECONDS;
+  const foodieCampaignExpiryLabel = formatGameDateTime(
+    state.restaurant, foodieCampaignExpiresAt,
+  );
+  const foodieCampaignOdds = formatWalkInArchetypeOdds(getWalkInArchetypeMix(true));
+  const baselineWalkInOdds = formatWalkInArchetypeOdds(getWalkInArchetypeMix(false));
   const mutate = action => { if (!blocked) dispatch(action); };
   const resumeAllManuallySuspendedItems = () => {
     if (blocked || !hasManualSuspensions) return;
@@ -194,6 +231,37 @@ export default function MenuPanel({ readOnly = false }) {
       <p style={TYPOGRAPHY.secondary}>Daily paid-sales thresholds stop offering an item to new walk-ins after that many paid checkout lines. Booked contract guests can still order thresholded items, and their paid lines count toward the threshold. Paid-sales counts reset automatically each new game day; thresholds remain in place and apply again. Orders already in progress are not cancelled, so paid sales can exceed the threshold. Threshold settings do not change manual suspension.</p>
       <p style={TYPOGRAPHY.secondary}>Paid today counts charged units from successful checkouts, including booked guests; free or cancelled lines do not count. It is not a demand percentage. Gross sales use recorded menu charges only, exclude tips and are not profit; legacy count-only data can show partial or unavailable gross. Sales from before this feature, including older saves, are not tracked, and removing a dish clears its paid count.</p>
       <p style={TYPOGRAPHY.secondary}>Equipment advice checks ownership and station compatibility, not access, workload or service completion.</p>
+      <section aria-label="One-day foodie campaign" style={{ margin: '12px 0', padding: '8px', border: '1px solid #444', borderRadius: 4 }}>
+        <h4 style={TYPOGRAPHY.subheading}>One-day foodie campaign</h4>
+        <p style={TYPOGRAPHY.secondary}>Fee: ${FOODIE_CAMPAIGN_FEE}. Lasts 24 in-game hours from purchase.</p>
+        <p style={TYPOGRAPHY.secondary}>
+          During the campaign, walk-in party odds are {foodieCampaignOdds}. Baseline odds are{' '}
+          {baselineWalkInOdds}.
+        </p>
+        <p style={TYPOGRAPHY.secondary}>
+          Only the walk-in archetype mix changes. Arrival rate, spending budgets, booked guests,
+          {' '}and parties already generated are unchanged.
+        </p>
+        <p style={TYPOGRAPHY.secondary}>
+          {foodieCampaignActive
+            ? `Active · expires ${foodieCampaignExpiryLabel}`
+            : `If purchased now, expires ${foodieCampaignExpiryLabel}`}
+        </p>
+        {!foodieCampaignActive && !canPay(FOODIE_CAMPAIGN_FEE) && (
+          <p role="status" style={{ ...TYPOGRAPHY.secondary, color: '#f0a500' }}>
+            Not enough funds to purchase the campaign.
+          </p>
+        )}
+        <button
+          type="button"
+          disabled={blocked || foodieCampaignActive || !canPay(FOODIE_CAMPAIGN_FEE)}
+          onClick={() => mutate({ type: 'PURCHASE_FOODIE_CAMPAIGN' })}
+          style={{ ...TYPOGRAPHY.control, background: '#333', color: '#ccc',
+            border: '1px solid #555', padding: '6px 14px', borderRadius: 4, cursor: 'pointer' }}
+        >
+          Purchase one-day foodie campaign (${FOODIE_CAMPAIGN_FEE})
+        </button>
+      </section>
       <section aria-label="Featured dish" style={{ marginBottom: 12 }}>
         <h4 style={TYPOGRAPHY.subheading}>Featured dish for new walk-ins</h4>
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>

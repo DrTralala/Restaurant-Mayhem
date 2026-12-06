@@ -158,6 +158,52 @@ describe('walk-in party limit action', () => {
   );
 });
 
+describe('one-day foodie campaign purchase', () => {
+  const purchase = { type: 'PURCHASE_FOODIE_CAMPAIGN' };
+
+  it('charges once and stores an absolute expiry 24 in-game hours after purchase', () => {
+    const initial = createInitialState();
+
+    const started = gameReducer(initial, purchase);
+
+    expect(started).not.toBe(initial);
+    expect(initial.restaurant.funds - started.restaurant.funds).toBeGreaterThan(0);
+    expect(started.restaurant.foodieCampaignExpiresAt)
+      .toBe(initial.restaurant.gameTime + 24 * 60 * 60);
+    expect(gameReducer(started, purchase)).toBe(started);
+  });
+
+  it('blocks unaffordable or overlapping purchases without spending again', () => {
+    const initial = createInitialState();
+    const empty = {
+      ...initial,
+      restaurant: { ...initial.restaurant, funds: 0 },
+    };
+    const started = gameReducer(initial, purchase);
+
+    expect(gameReducer(empty, purchase)).toBe(empty);
+    expect(gameReducer(started, purchase)).toBe(started);
+  });
+
+  it('allows a new purchase at the exact prior expiry without extending the old timer', () => {
+    const initial = createInitialState();
+    const started = gameReducer(initial, purchase);
+    const atExpiry = {
+      ...started,
+      restaurant: {
+        ...started.restaurant,
+        gameTime: started.restaurant.foodieCampaignExpiresAt,
+      },
+    };
+
+    const restarted = gameReducer(atExpiry, purchase);
+
+    expect(restarted.restaurant.foodieCampaignExpiresAt)
+      .toBe(atExpiry.restaurant.gameTime + 24 * 60 * 60);
+    expect(restarted.restaurant.funds).toBeLessThan(atExpiry.restaurant.funds);
+  });
+});
+
 describe('GameProvider walk-in pause action', () => {
   beforeEach(() => localStorage.clear());
 

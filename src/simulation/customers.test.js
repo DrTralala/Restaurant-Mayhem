@@ -62,10 +62,123 @@ describe('spawnCustomers', () => {
     expect(random).toHaveBeenCalledTimes(6);
   });
 
+  it('replaces one regular slot with foodie during the campaign without changing matched party draws', () => {
+    const samples = [0, 0.6, 0.4, 0.1, 0.5, 0, 0.9, 0.95, 0.99];
+    const random = vi.spyOn(Math, 'random').mockImplementation(() => samples.shift());
+    const baseline = spawnCustomers(baseState, 60);
+    const baselineCalls = random.mock.calls.length;
+
+    vi.restoreAllMocks();
+    const campaignState = {
+      ...baseState,
+      restaurant: { ...baseState.restaurant, foodieCampaignExpiresAt: baseState.restaurant.gameTime + 1 },
+    };
+    const campaignSamples = [0, 0.6, 0.4, 0.1, 0.5, 0, 0.9, 0.95, 0.99];
+    const campaignRandom = vi.spyOn(Math, 'random').mockImplementation(() => campaignSamples.shift());
+    const campaign = spawnCustomers(campaignState, 60);
+
+    expect(baseline.queue[0].members.map(({ archetype, partyType, partySize, gender, spendingTier, spendingBudget }) =>
+      ({ archetype, partyType, partySize, gender, spendingTier, spendingBudget }))).toEqual([
+      { archetype: 'regular', partyType: 'couple', partySize: 2, gender: 'male', spendingTier: 'value', spendingBudget: 15 },
+      { archetype: 'regular', partyType: 'couple', partySize: 2, gender: 'female', spendingTier: 'premium', spendingBudget: 120 },
+    ]);
+    expect(campaign.queue[0].members.map(({ archetype, partyType, partySize, gender, spendingTier, spendingBudget }) =>
+      ({ archetype, partyType, partySize, gender, spendingTier, spendingBudget }))).toEqual([
+      { archetype: 'foodie', partyType: 'couple', partySize: 2, gender: 'male', spendingTier: 'value', spendingBudget: 15 },
+      { archetype: 'foodie', partyType: 'couple', partySize: 2, gender: 'female', spendingTier: 'premium', spendingBudget: 120 },
+    ]);
+    expect(baselineCalls).toBe(9);
+    expect(campaignRandom).toHaveBeenCalledTimes(9);
+  });
+
+  it('uses the baseline draw at the exact campaign expiry boundary', () => {
+    const expiry = baseState.restaurant.gameTime + 1;
+    const samples = [0, 0, 0.4, 0, 0, 0];
+    vi.spyOn(Math, 'random').mockImplementation(() => samples.shift());
+
+    const active = spawnCustomers({
+      ...baseState,
+      restaurant: { ...baseState.restaurant, foodieCampaignExpiresAt: expiry },
+    }, 60);
+    vi.restoreAllMocks();
+    const expirySamples = [0, 0, 0.4, 0, 0, 0];
+    vi.spyOn(Math, 'random').mockImplementation(() => expirySamples.shift());
+    const expired = spawnCustomers({
+      ...baseState,
+      restaurant: {
+        ...baseState.restaurant,
+        gameTime: expiry,
+        foodieCampaignExpiresAt: expiry,
+      },
+    }, 60);
+
+    expect(active.queue[0].members[0].archetype).toBe('foodie');
+    expect(expired.queue[0].members[0].archetype).toBe('regular');
+  });
+
+  it('leaves a previously generated walk-in party unchanged', () => {
+    const existingMember = {
+      id: 'existing-guest', partyId: 'existing-party', state: 'queued', archetype: 'regular',
+    };
+    const existingParty = { partyId: 'existing-party', members: [existingMember] };
+    const campaignState = {
+      ...baseState,
+      restaurant: {
+        ...baseState.restaurant,
+        foodieCampaignExpiresAt: baseState.restaurant.gameTime + 1,
+      },
+      queue: [existingParty],
+    };
+    const samples = [0, 0, 0.4, 0, 0, 0];
+    vi.spyOn(Math, 'random').mockImplementation(() => samples.shift());
+
+    const result = spawnCustomers(campaignState, 60);
+
+    expect(result.queue[0].members).toEqual([existingMember]);
+    expect(result.queue[0].members[0].archetype).toBe('regular');
+    expect(result.queue[1].members[0].archetype).toBe('foodie');
+  });
+
+  it('keeps booked guest profiles unchanged while a walk-in campaign is active', () => {
+    const booking = {
+      instanceId: 'booking-1',
+      partyId: 'booked-party',
+      partyType: 'couple',
+      arrivalAt: baseState.restaurant.gameTime,
+      members: [{
+        id: 'booked-guest',
+        serviceContractGuestId: 'booked-guest',
+        archetype: 'rusher',
+        gender: 'female',
+        spendingTier: 'value',
+        spendingBudget: 45,
+      }],
+    };
+    const baseline = admitScheduledServiceParty(baseState, booking);
+    const promoted = admitScheduledServiceParty({
+      ...baseState,
+      restaurant: {
+        ...baseState.restaurant,
+        foodieCampaignExpiresAt: baseState.restaurant.gameTime + 24 * 60 * 60,
+      },
+    }, booking);
+
+    expect(promoted.admitted).toBe(true);
+    expect(promoted.state.queue).toEqual(baseline.state.queue);
+    expect(promoted.state.queue[0].members[0]).toMatchObject({
+      archetype: 'rusher', spendingTier: 'value', spendingBudget: 45,
+      serviceContractId: 'booking-1',
+    });
+  });
+
   it('reads walk-in archetypes from the shared source', async () => {
     vi.resetModules();
     vi.doMock('../data/customerArchetypes', () => ({
       WALK_IN_ARCHETYPES: ['mocked-archetype'],
+      drawWalkInArchetype: random => {
+        const slots = ['mocked-archetype'];
+        return slots[Math.floor(random() * slots.length)];
+      },
     }));
 
     try {

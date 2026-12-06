@@ -1,6 +1,6 @@
 import { getRushHourMultiplier, isRestaurantOpen } from './clock';
 import { getDiningTableCentre } from '../data/diningGeometry';
-import { WALK_IN_ARCHETYPES } from '../data/customerArchetypes';
+import { drawWalkInArchetype } from '../data/customerArchetypes';
 import { advanceCharacterMovementBatch, getCharacterMovementStatus } from './movement';
 import {
   clearNavigationGoal,
@@ -42,6 +42,7 @@ import {
 } from './balance';
 import { getPatienceMax, getQueuePatience, getQueuePatienceMax } from './queuePatience';
 import { createSpendingProfile } from './menuEconomy';
+import { isFoodieCampaignActive } from './foodieCampaign';
 import { cancelPendingPartyReviews } from './partyReviews';
 import { expireFoodPatience } from './foodPatience';
 
@@ -320,7 +321,10 @@ export function spawnCustomers(state, dt = 1) {
   partyIdCounter = nextParty.counter;
   const partyId = nextParty.id;
   const usedCustomerIds = getCustomerIdentityIds(state, queue);
-  const archetype = WALK_IN_ARCHETYPES[Math.floor(Math.random() * WALK_IN_ARCHETYPES.length)];
+  const archetype = drawWalkInArchetype(
+    Math.random,
+    isFoodieCampaignActive(state.restaurant),
+  );
   const newCustomers = Array.from({ length: party.size }, () => {
     const nextCustomer = nextUnusedId('c', usedCustomerIds, customerIdCounter);
     customerIdCounter = nextCustomer.counter;
