@@ -257,6 +257,47 @@ describe('cooking batches', () => {
       .toEqual([['i1', 'ordered', null], ['i2', 'ordered', null]]);
   });
 
+  it('keeps the wait age for a cookable ticket behind older work needing unowned equipment', () => {
+    const initial = kitchenState({
+      skill: 5,
+      gameTime: 100,
+      customers: [
+        { ...waitingCustomer('c1', 10), dishId: 'vegetables' },
+        { ...waitingCustomer('c2', 20), dishId: 'toast' },
+      ],
+      serviceItems: [
+        orderedDish('unowned-equipment-ticket', 'c1', 'vegetables'),
+        orderedDish('cookable-ticket', 'c2', 'toast'),
+      ],
+      dishes: [
+        { id: 'vegetables', cookbookId: 'roast-vegetables' },
+        { id: 'toast', cookbookId: 'toast' },
+      ],
+    });
+    const state = {
+      ...initial,
+      cookingBatches: [],
+      staff: initial.staff.map(worker => ({ ...worker, dishBatchMode: 'wait-for-pair' })),
+    };
+
+    const firstWait = updateStaff(state, { gameDt: 0, movementDt: 0 });
+    const afterTenSeconds = updateStaff({
+      ...firstWait,
+      restaurant: { ...firstWait.restaurant, gameTime: 110 },
+    }, { gameDt: 0, movementDt: 0 });
+    const atHoldLimit = updateStaff({
+      ...afterTenSeconds,
+      restaurant: { ...afterTenSeconds.restaurant, gameTime: 130 },
+    }, { gameDt: 0, movementDt: 0 });
+
+    expect(firstWait.staff[0].dishBatchWait)
+      .toEqual({ serviceItemId: 'cookable-ticket', startedAt: 100 });
+    expect(afterTenSeconds.staff[0].dishBatchWait)
+      .toEqual({ serviceItemId: 'cookable-ticket', startedAt: 100 });
+    expect(afterTenSeconds.cookingBatches).toEqual([]);
+    expect(atHoldLimit.cookingBatches[0].serviceItemIds).toEqual(['cookable-ticket']);
+  });
+
   it('starts immediately when a cook selects pair waiting without two-item capacity', () => {
     const initial = kitchenState({
       skill: 3,

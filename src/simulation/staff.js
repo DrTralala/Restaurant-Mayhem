@@ -917,11 +917,8 @@ function assignTask({ state, staff, allStaff, customers, queue, tables, serviceI
 
     const canWaitForPair = staff.dishBatchMode === 'wait-for-pair'
       && getCookingBatchCapacity(staff) >= 2;
-    const firstPreparation = preparationCandidates[0]?.item;
     const currentWait = staff.dishBatchWait;
     if (currentWait && (!canWaitForPair
-      || !firstPreparation || firstPreparation.kind !== 'dish'
-      || !sameId(currentWait.serviceItemId, firstPreparation.id)
       || !Number.isFinite(currentWait.startedAt) || currentWait.startedAt < 0)) {
       staff = clearDishBatchWait(staff);
     }
