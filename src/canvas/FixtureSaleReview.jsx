@@ -7,6 +7,7 @@ export default function FixtureSaleReview({ review, notice, onCancel, onConfirm 
   const affectedChairIds = Array.isArray(review?.affectedChairIds)
     ? review.affectedChairIds
     : [];
+  const doorWarnings = Array.isArray(review?.doorWarnings) ? review.doorWarnings : [];
   const confirmDisabled = eligible.length === 0 || !review?.expectedSale;
 
   return (
@@ -46,6 +47,18 @@ export default function FixtureSaleReview({ review, notice, onCancel, onConfirm 
             ))}
           </ul>
         </>
+      )}
+      {doorWarnings.length > 0 && (
+        <div
+          role="alert"
+          style={{
+            color: '#ffd6d6', background: '#5b1f1f', border: '1px solid #ef7777',
+            borderRadius: 4, padding: '6px 8px',
+          }}
+        >
+          <div style={{ fontWeight: 600 }}>If confirmed, door flow will be affected:</div>
+          {doorWarnings.map(warning => <div key={warning}>{warning}</div>)}
+        </div>
       )}
       {affectedChairIds.length > 0 && (
         <div>Removes chairs {affectedChairIds.join(', ')}</div>

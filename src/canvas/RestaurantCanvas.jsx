@@ -190,6 +190,7 @@ const CANVAS_SELL_TYPES = new Set([
   'table',
   'highTopCounter',
   'chair',
+  'door',
   'washStation',
   'staffAmenity',
 ]);
@@ -197,6 +198,19 @@ const CANVAS_SELL_TYPES = new Set([
 function canOfferFixtureSale(state, item) {
   return CANVAS_SELL_TYPES.has(item?.type)
     && getFixtureSaleEligibility(state, item).valid;
+}
+
+function getNewlyMissingDoorWarnings(state, eligibleItems) {
+  const soldDoorIds = new Set((eligibleItems || [])
+    .filter(item => item.type === 'door')
+    .map(item => String(item.id)));
+  if (soldDoorIds.size === 0) return [];
+
+  const currentWarnings = new Set(getMissingDoorWarnings(state));
+  const doorsAfterSale = (Array.isArray(state?.doors) ? state.doors : [])
+    .filter(door => !soldDoorIds.has(String(door?.id)));
+  return getMissingDoorWarnings({ ...state, doors: doorsAfterSale })
+    .filter(warning => !currentWarnings.has(warning));
 }
 
 function buildSaleReview(state, requestedItems) {
@@ -222,6 +236,7 @@ function buildSaleReview(state, requestedItems) {
     .map(entry => ({ type: entry.type, id: entry.id }));
   const selection = eligibleItems.length > 0 ? getSaleSelection(state, eligibleItems) : null;
   const expectedSale = getFixtureSaleExpectation(selection);
+  const doorWarnings = getNewlyMissingDoorWarnings(state, eligibleItems);
 
   return {
     requestedItems: entries.map(entry => ({ type: entry.type, id: entry.id })),
@@ -230,6 +245,7 @@ function buildSaleReview(state, requestedItems) {
     expectedSale,
     refund: expectedSale ? expectedSale.refund : null,
     affectedChairIds: selection ? [...selection.removedChairs].map(String).sort() : [],
+    doorWarnings,
   };
 }
 
@@ -238,6 +254,7 @@ function sameSaleReviewFacts(current, next) {
     entries: review.entries,
     expectedSale: review.expectedSale,
     affectedChairIds: review.affectedChairIds,
+    doorWarnings: review.doorWarnings,
   });
   return facts(current) === facts(next);
 }

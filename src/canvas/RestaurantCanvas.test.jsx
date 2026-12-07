@@ -1793,6 +1793,112 @@ describe('RestaurantCanvas object movement', () => {
     });
   });
 
+  it('warns when a single eligible door sale removes its entrance role and confirms normally', () => {
+    const dispatch = vi.fn();
+    useDispatch.mockReturnValue(dispatch);
+    const entrance = { id: 'entry', y: 340, role: 'entrance' };
+    const exit = { id: 'exit', y: 440, role: 'exit' };
+    const saleState = {
+      ...state,
+      restaurant: { expansionLevel: 1, funds: 1000 },
+      tables: [],
+      chairs: [],
+      doors: [entrance, exit],
+    };
+    useGameState.mockReturnValue(saleState);
+    findClickedEntity.mockReturnValue({ type: 'door', data: entrance, text: 'Door · entrance' });
+    const { container } = render(<RestaurantCanvas managementOpen={false} />);
+
+    fireEvent.click(container.querySelector('canvas'), { clientX: 30, clientY: 50 });
+    fireEvent.click(screen.getByRole('button', { name: 'Sell' }));
+
+    const review = screen.getByRole('region', { name: 'Review fixture sale' });
+    expect(within(review).getByText('Door entry')).toBeInTheDocument();
+    expect(within(review).getByRole('alert')).toHaveTextContent(
+      'No entrance door: queued customers are waiting.',
+    );
+    expect(dispatch).not.toHaveBeenCalled();
+
+    fireEvent.click(within(review).getByRole('button', { name: 'Confirm' }));
+
+    expect(dispatch).toHaveBeenCalledTimes(1);
+    expect(dispatch).toHaveBeenCalledWith({
+      type: 'SELL_ITEMS',
+      items: [{ type: 'door', id: 'entry' }],
+      expectedSale: getFixtureSaleExpectation(getSaleSelection(saleState, [
+        { type: 'door', id: 'entry' },
+      ])),
+    });
+  });
+
+  it('warns only for roles removed by a bulk sale and excludes an in-use door on cancellation', () => {
+    const dispatch = vi.fn();
+    useDispatch.mockReturnValue(dispatch);
+    const saleState = {
+      ...state,
+      restaurant: { expansionLevel: 1, funds: 1000 },
+      tables: [],
+      chairs: [],
+      doors: [
+        { id: 'entry', y: 200, role: 'entrance' },
+        { id: 'exit', y: 300, role: 'exit' },
+        { id: 'busy-entry', y: 400, role: 'entrance' },
+      ],
+      customers: [{ id: 'arriving', state: 'entering', entryDoorId: 'busy-entry' }],
+    };
+    useGameState.mockReturnValue(saleState);
+    findClickedEntity.mockReturnValue(null);
+    const { container } = render(<RestaurantCanvas managementOpen={false} />);
+    const canvas = container.querySelector('canvas');
+
+    fireEvent.mouseDown(canvas, { clientX: 850, clientY: 150, button: 0 });
+    fireEvent.mouseMove(canvas, { clientX: 980, clientY: 450, buttons: 1 });
+    fireEvent.mouseUp(canvas, { clientX: 980, clientY: 450, button: 0 });
+    fireEvent.click(screen.getByRole('button', { name: 'Sell selected' }));
+
+    const review = screen.getByRole('region', { name: 'Review fixture sale' });
+    expect(within(review).getByText('Door entry')).toBeInTheDocument();
+    expect(within(review).getByText('Door exit')).toBeInTheDocument();
+    expect(within(review).getByText('Door busy-entry — In use')).toBeInTheDocument();
+    expect(within(review).getByRole('alert')).toHaveTextContent(
+      'No exit door: departing customers are waiting.',
+    );
+    expect(within(review).getByRole('alert')).not.toHaveTextContent('No entrance door:');
+    expect(dispatch).not.toHaveBeenCalled();
+
+    fireEvent.click(within(review).getByRole('button', { name: 'Cancel' }));
+
+    expect(screen.queryByRole('region', { name: 'Review fixture sale' })).not.toBeInTheDocument();
+    expect(screen.getByText('3 selected')).toBeInTheDocument();
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  it('does not repeat a missing-route warning that predates an eligible door sale', () => {
+    const dispatch = vi.fn();
+    useDispatch.mockReturnValue(dispatch);
+    const door = { id: 'exit-to-keep', y: 340, role: 'exit' };
+    const saleDoor = { id: 'exit-to-sell', y: 440, role: 'exit' };
+    const saleState = {
+      ...state,
+      restaurant: { expansionLevel: 1, funds: 1000 },
+      tables: [],
+      chairs: [],
+      doors: [door, saleDoor],
+    };
+    useGameState.mockReturnValue(saleState);
+    findClickedEntity.mockReturnValue({ type: 'door', data: saleDoor, text: 'Door · exit' });
+    const { container } = render(<RestaurantCanvas managementOpen={false} />);
+
+    fireEvent.click(container.querySelector('canvas'), { clientX: 30, clientY: 50 });
+    fireEvent.click(screen.getByRole('button', { name: 'Sell' }));
+
+    const review = screen.getByRole('region', { name: 'Review fixture sale' });
+    expect(within(review).queryByRole('alert')).not.toBeInTheDocument();
+    expect(within(review).getByRole('button', { name: 'Confirm' })).toBeEnabled();
+    fireEvent.click(within(review).getByRole('button', { name: 'Cancel' }));
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
   it('shows eligible and excluded entries with reasons, linked chairs, and the selection refund', () => {
     const dispatch = vi.fn();
     useDispatch.mockReturnValue(dispatch);
@@ -2485,10 +2591,11 @@ describe('RestaurantCanvas object movement', () => {
   });
 
   it.each([
-    ['door', 'door', { id: 'door1', y: 340, role: 'entrance' }, 'Door · entrance'],
-    ['service counter', 'serviceTable', { id: 'st1', x: 140, y: 120 }, 'Service counter'],
-    ['cashier', 'cashierTable', { id: 'cashier1', x: 800, y: 120, w: 40, h: 40 }, 'Cashier'],
-  ])('does not expose Sell for a %s in the narrow canvas UI', (_label, type, data, label) => {
+    ['door', 'door', { id: 'door1', y: 340, role: 'entrance' }, 'Door · entrance', true],
+    ['service counter', 'serviceTable', { id: 'st1', x: 140, y: 120 }, 'Service counter', false],
+    ['cashier', 'cashierTable', { id: 'cashier1', x: 800, y: 120, w: 40, h: 40 }, 'Cashier', false],
+  ])('exposes Sell only for eligible fixture types in the narrow canvas UI (%s)',
+  (_label, type, data, label, sellVisible) => {
     const collections = {
       door: 'doors',
       'serviceTable': 'serviceTables',
@@ -2507,7 +2614,7 @@ describe('RestaurantCanvas object movement', () => {
 
     fireEvent.click(container.querySelector('canvas'), { clientX: 30, clientY: 50 });
 
-    expect(screen.queryByRole('button', { name: 'Sell' })).not.toBeInTheDocument();
+    expect(Boolean(screen.queryByRole('button', { name: 'Sell' }))).toBe(sellVisible);
   });
 
   it('labels a wash-station context menu from the fixture catalogue', () => {
