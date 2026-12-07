@@ -2129,6 +2129,36 @@ describe('paid today counters', () => {
     expect(dispatch).not.toHaveBeenCalled();
   });
 
+  it('lists only dishes at their walk-in cap and explains a featured dish until its cap clears', () => {
+    const base = twoDishMenuState();
+    const stateAtCap = cap => ({
+      ...base,
+      restaurant: { ...base.restaurant, featuredDishId: 'featured-toast', dishBacklogCaps: [
+        { id: 'featured-toast', cap }, { id: 'other-fries', cap: 3 },
+      ] },
+      serviceItems: ['featured-toast', 'featured-toast', 'other-fries'].map((menuItemId, id) =>
+        ({ menuItemId, id, kind: 'dish', state: 'ordered' })),
+    });
+    useGameState.mockReturnValue(stateAtCap(2));
+    const view = render(<MenuPanel />);
+    const summary = () => screen.queryByRole('region', { name: 'At cap for new walk-ins' });
+    expect(summary()).toHaveTextContent(/Toast.*2\/2/i);
+    expect(summary()).not.toHaveTextContent(/fries/i);
+    expect(within(screen.getByRole('region', { name: 'Featured dish' })).getByRole('status'))
+      .toHaveTextContent(/backlog cap/);
+
+    useGameState.mockReturnValue(stateAtCap(1));
+    view.rerender(<MenuPanel />);
+    expect(summary()).toHaveTextContent(/Toast.*2\/1/i);
+
+    useGameState.mockReturnValue(stateAtCap(3));
+    view.rerender(<MenuPanel />);
+    expect(summary()).not.toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'Featured dish' })).queryByRole('status'))
+      .not.toBeInTheDocument();
+    expect(screen.queryByText(/Walk-in backlog cap reached:/)).not.toBeInTheDocument();
+  });
+
   it('shows outstanding dish portions and keeps backlog, manual and daily caps distinct', () => {
     const base = toastMenuState();
     const dispatch = vi.fn();

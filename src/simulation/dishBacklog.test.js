@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   getDishBacklogCap,
   getDishOutstandingCount,
+  getDishOutstandingCounts,
   isDishBacklogCapReached,
 } from './dishBacklog';
 import { createCustomerOrder, cancelCustomerFood } from './serviceItems';
@@ -45,6 +46,8 @@ describe('per-dish backlog caps', () => {
         { id: 'cancelled-item', kind: 'dish', menuItemId: 'toast', state: 'preparing', customerId: 'cancelled' },
         { id: 'marked-cancelled', kind: 'dish', menuItemId: 'toast', state: 'ready', customerId: 'g', foodCancelled: true },
         { id: 'other-dish', kind: 'dish', menuItemId: 'fries', state: 'ordered', customerId: 'h' },
+        { id: 'ordered', kind: 'dish', menuItemId: 'toast', state: 'ready', customerId: 'a' },
+        { id: 'ordered', kind: 'dish', menuItemId: 'fries', state: 'ordered', customerId: 'j' },
         { id: 'drink', kind: 'drink', menuItemId: 'toast', state: 'ordered', customerId: 'i' },
       ],
     });
@@ -53,7 +56,8 @@ describe('per-dish backlog caps', () => {
 
     expect(getDishBacklogCap(uncapped, 'toast')).toBeNull();
     expect(getDishOutstandingCount(state, 'toast')).toBe(5);
-    expect(getDishOutstandingCount(state, 'fries')).toBe(1);
+    expect(getDishOutstandingCount(state, 'fries')).toBe(2);
+    expect(getDishOutstandingCounts(state)).toEqual(new Map([['toast', 5], ['fries', 2]]));
     expect(getDishBacklogCap(state, 'toast')).toBe(2);
     expect(isDishBacklogCapReached(state, 'toast')).toBe(true);
     expect(isDishBacklogCapReached(state, 'fries')).toBe(false);

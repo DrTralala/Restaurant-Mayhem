@@ -25,8 +25,7 @@ import { getCookbookEntryStatus, getNextCookbookDiscovery, getResolvedDish } fro
 import { isDishCompatibleWithStation } from '../simulation/cookingBatches';
 import {
   getDishBacklogCap,
-  getDishOutstandingCount,
-  isDishBacklogCapReached,
+  getDishOutstandingCounts,
 } from '../simulation/dishBacklog';
 import { TYPOGRAPHY } from '../typography';
 import RecipeCreator from './RecipeCreator';
@@ -88,11 +87,6 @@ export default function MenuPanel({ readOnly = false }) {
   const featuredDish = typeof state.restaurant?.featuredDishId === 'string'
     ? getResolvedDish(state, state.restaurant.featuredDishId) : null;
   const featuredDishId = featuredDish?.id ?? '';
-  const featuredUnavailableReasons = featuredDish ? [
-    isMenuItemSuspended(state, 'dish', featuredDish.id) ? 'it is suspended' : null,
-    isMenuItemSalesThresholdReached(state, 'dish', featuredDish.id)
-      ? 'its paid-sales threshold has been reached' : null,
-  ].filter(Boolean) : [];
   const editingDish = editingDishId == null ? null : getResolvedDish(state, editingDishId);
   const hasManualSuspensions = ['suspendedDishIds', 'suspendedDrinkIds'].some(key =>
     Array.isArray(state.restaurant?.[key]) && state.restaurant[key].length > 0);
@@ -192,9 +186,22 @@ export default function MenuPanel({ readOnly = false }) {
   const analysis = getMenuAnalysis(state);
   const { affordability, demand, hasAvailableMenu: hasWalkInMenu } = analysis;
   const cookMinutesByEquipment = new Map();
-  for (const rawDish of state.dishes || []) {
-    const dish = getResolvedDish(state, rawDish.id);
-    if (!dish) continue;
+  const counts = getDishOutstandingCounts(state);
+  const menuDishes = state.dishes.map(rawDish => {
+    const outstandingPortions = counts.get(rawDish.id) ?? 0;
+    const backlogCap = getDishBacklogCap(state, rawDish.id);
+    return { rawDish, dish: getResolvedDish(state, rawDish.id), outstandingPortions, backlogCap,
+      atCap: backlogCap !== null && outstandingPortions >= backlogCap };
+  }).filter(entry => entry.dish);
+  const cappedDishes = menuDishes.filter(entry => entry.atCap);
+  const featuredUnavailableReasons = featuredDish ? [
+    isMenuItemSuspended(state, 'dish', featuredDishId) ? 'it is suspended' : null,
+    isMenuItemSalesThresholdReached(state, 'dish', featuredDishId)
+      ? 'its paid-sales threshold has been reached' : null,
+    cappedDishes.some(({ dish }) => dish.id === featuredDishId)
+      ? 'its walk-in backlog cap has been reached' : null,
+  ].filter(Boolean) : [];
+  for (const { dish } of menuDishes) {
     const acceptedProbability = analysis.demandProbabilities.dishes.get(dish.id) ?? 0;
     const minutes = acceptedProbability * dish.prepTime * 100 / 60;
     cookMinutesByEquipment.set(
@@ -236,6 +243,14 @@ export default function MenuPanel({ readOnly = false }) {
       <p style={TYPOGRAPHY.secondary}>Suspension affects new walk-in orders only. Booked contract guests can still order these items; orders already taken continue unchanged.</p>
       <p style={TYPOGRAPHY.secondary}>Daily paid-sales thresholds stop offering an item to new walk-ins after that many paid checkout lines. Booked contract guests can still order thresholded items, and their paid lines count toward the threshold. Paid-sales counts reset automatically each new game day; thresholds remain in place and apply again. Orders already in progress are not cancelled, so paid sales can exceed the threshold. Threshold settings do not change manual suspension.</p>
       <p style={TYPOGRAPHY.secondary}>Backlog caps limit new walk-in dish orders, not drinks. The outstanding count includes each accepted dish portion until delivery or cancellation, including booked orders; booked contract orders bypass the cap. A cap does not cancel existing orders and is separate from manual suspension and daily paid-sales thresholds.</p>
+      {cappedDishes.length > 0 && (
+        <section aria-label="At cap for new walk-ins">
+          <h4 style={TYPOGRAPHY.subheading}>At cap for new walk-ins</h4>
+          <ul>{cappedDishes.map(({ dish, outstandingPortions, backlogCap }) => (
+            <li key={dish.id}>{dish.name} — {outstandingPortions}/{backlogCap} outstanding portions</li>
+          ))}</ul>
+        </section>
+      )}
       <p style={TYPOGRAPHY.secondary}>Paid today counts charged units from successful checkouts, including booked guests; free or cancelled lines do not count. It is not a demand percentage. Gross sales use recorded menu charges only, exclude tips and are not profit; legacy count-only data can show partial or unavailable gross. Sales from before this feature, including older saves, are not tracked, and removing a dish clears its paid count.</p>
       <p style={TYPOGRAPHY.secondary}>Equipment advice checks ownership and station compatibility, not access, workload or service completion.</p>
       <section aria-label="One-day foodie campaign" style={{ margin: '12px 0', padding: '8px', border: '1px solid #444', borderRadius: 4 }}>
@@ -285,9 +300,7 @@ export default function MenuPanel({ readOnly = false }) {
               border: '1px solid #555', padding: '4px 8px', borderRadius: 4 }}
           >
             <option value="">None</option>
-            {(state.dishes || []).map(rawDish => getResolvedDish(state, rawDish.id))
-              .filter(Boolean)
-              .map(dish => <option key={dish.id} value={dish.id}>{dish.name}</option>)}
+            {menuDishes.map(({ dish }) => <option key={dish.id} value={dish.id}>{dish.name}</option>)}
           </select>
           <button
             type="button"
@@ -349,9 +362,7 @@ export default function MenuPanel({ readOnly = false }) {
         <p style={{ ...TYPOGRAPHY.secondary, color: '#666' }}>No dishes yet. Visit the Cookbook to add an owned recipe.</p>
       )}
 
-      {state.dishes.map(rawDish => ({ rawDish, dish: getResolvedDish(state, rawDish.id) }))
-         .filter(entry => entry.dish)
-         .map(({ rawDish, dish }) => {
+      {menuDishes.map(({ rawDish, dish, outstandingPortions, backlogCap, atCap }) => {
         const pricing = getDishPricing(dish.cookbookId, dish.quality);
         const refusal = getMenuRefusal(state, dish.id);
         const suggestedPrice = refusal && pricing && !blocked
@@ -359,8 +370,6 @@ export default function MenuPanel({ readOnly = false }) {
           ? Math.min(pricing.maxPrice, Math.floor(pricing.referenceValue))
           : null;
         const suspended = isMenuItemSuspended(state, 'dish', dish.id);
-        const outstandingPortions = getDishOutstandingCount(state, dish.id);
-        const backlogCap = getDishBacklogCap(state, dish.id);
         const hasCompatibleStation = (state.kitchenStations || []).some(station =>
           isDishCompatibleWithStation(state, dish, station));
         const equipmentName = EQUIPMENT.find(equipment =>
@@ -446,7 +455,7 @@ export default function MenuPanel({ readOnly = false }) {
             name={dish.name}
             cap={backlogCap}
             outstanding={outstandingPortions}
-            reached={isDishBacklogCapReached(state, dish.id)}
+            reached={atCap}
             disabled={blocked}
             onApply={cap => mutate({ type: 'SET_DISH_BACKLOG_CAP', id: dish.id, cap })}
             onClear={() => mutate({ type: 'SET_DISH_BACKLOG_CAP', id: dish.id, cap: null })}

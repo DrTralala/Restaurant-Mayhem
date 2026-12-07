@@ -27,18 +27,21 @@ export function getDishBacklogCap(state, dishId) {
   return Number.isSafeInteger(cap) && cap > 0 ? cap : null;
 }
 
-/** Count each accepted, undelivered and uncancelled portion of this dish once. */
-export function getDishOutstandingCount(state, dishId) {
-  if (!validDishId(dishId)) return 0;
+/** Count accepted, undelivered and uncancelled portions, optionally for just one dish. */
+export function getDishOutstandingCounts(state, onlyDishId) {
   const customers = new Map((Array.isArray(state?.customers) ? state.customers : [])
     .filter(customer => customer?.id != null)
     .map(customer => [String(customer.id), customer]));
-  const seen = new Set();
-  let count = 0;
+  const seenByDish = new Map();
+  const counts = new Map();
 
   for (const item of Array.isArray(state?.serviceItems) ? state.serviceItems : []) {
-    if (item?.kind !== 'dish' || item.menuItemId !== dishId
+    if (item?.kind !== 'dish' || !validDishId(item.menuItemId)
+      || (onlyDishId !== undefined && item.menuItemId !== onlyDishId)
       || !OUTSTANDING_DISH_STATES.has(item.state) || item.id == null) continue;
+    const dishId = item.menuItemId;
+    if (!seenByDish.has(dishId)) seenByDish.set(dishId, new Set());
+    const seen = seenByDish.get(dishId);
     const itemId = String(item.id);
     if (seen.has(itemId)) continue;
     seen.add(itemId);
@@ -49,10 +52,15 @@ export function getDishOutstandingCount(state, dishId) {
     if (item.foodCancelled === true || item.deliveryProhibited === true
       || customer?.foodOutcome === 'delivered' || customer?.foodOutcome === 'cancelled'
       || cancelledIds.some(id => sameId(id, item.id))) continue;
-    count += 1;
+    counts.set(dishId, (counts.get(dishId) ?? 0) + 1);
   }
 
-  return count;
+  return counts;
+}
+
+export function getDishOutstandingCount(state, dishId) {
+  if (!validDishId(dishId)) return 0;
+  return getDishOutstandingCounts(state, dishId).get(dishId) ?? 0;
 }
 
 export function isDishBacklogCapReached(state, dishId) {
