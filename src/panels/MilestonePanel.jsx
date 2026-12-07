@@ -1,6 +1,10 @@
 import { useGameState } from '../state/GameContext';
 import { MILESTONES } from '../data/milestones';
-import { getMilestoneMetric, getMilestoneProgress } from '../simulation/milestones';
+import {
+  getEquipmentMilestoneInvestment,
+  getMilestoneMetric,
+  getMilestoneProgress,
+} from '../simulation/milestones';
 import { humaniseIdentifier, sentenceCase, TYPOGRAPHY } from '../typography';
 
 const BUILT_IN_MILESTONE_IDS = new Set(MILESTONES.map(milestone => milestone.id));
@@ -15,6 +19,12 @@ function formatMetric(value, conditionType) {
     return `$${Number.isInteger(value) ? value : value.toFixed(2)}`;
   }
   return String(value);
+}
+
+function formatCurrencyAmount(value) {
+  return Number.isInteger(value)
+    ? value.toLocaleString('en-US')
+    : value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
 function isUsableMilestone(milestone) {
@@ -45,6 +55,10 @@ function formatReward(reward, milestone) {
 export default function MilestonePanel() {
   const state = useGameState();
   const milestones = Array.isArray(state?.milestones) ? state.milestones : [];
+  const equipmentInvestment = getEquipmentMilestoneInvestment(
+    state,
+    milestones.filter(isUsableMilestone),
+  );
 
   return (
     <div style={{ ...TYPOGRAPHY.body, color: '#ccc' }}>
@@ -59,6 +73,7 @@ export default function MilestonePanel() {
           ? Math.min(100, Math.max(0, rawProgress))
           : 0;
         const metric = getMilestoneMetric(m, state);
+        const investment = equipmentInvestment?.milestone === m ? equipmentInvestment : null;
         return (
           <div key={`${m.id ?? 'milestone'}-${index}`} style={{
             background: m.achieved ? '#1a2e1a' : '#1a1a2e', borderRadius: 8,
@@ -89,6 +104,13 @@ export default function MilestonePanel() {
                 </>
               )}
             </p>
+            {investment && (
+              <p style={{ ...TYPOGRAPHY.secondary, color: '#888', margin: '4px 0 0' }}>
+                {`Cheapest gross investment to Level ${investment.targetLevel}: ${investment.cheapest
+                  ? `${investment.cheapest.name} — $${formatCurrencyAmount(investment.cheapest.cost)}`
+                  : 'Unavailable'}`}
+              </p>
+            )}
             <p style={{ ...TYPOGRAPHY.secondary, color: '#888', margin: '4px 0 0' }}>
               {m.achieved ? 'Completed' : `Reward: ${formatReward(m.reward, m)}`}
             </p>

@@ -410,3 +410,88 @@ describe('MilestonePanel', () => {
     expect(random).not.toHaveBeenCalled();
   });
 });
+
+describe('MilestonePanel equipment investment estimate', () => {
+  const equipmentMilestones = [
+    {
+      id: 'm9',
+      description: 'Upgrade any owned equipment to Level 5',
+      condition: { type: 'equipmentLevel', threshold: 5 },
+      reward: { type: 'cashBonus', amount: 200 },
+      achieved: false,
+    },
+    {
+      id: 'm10',
+      description: 'Upgrade any owned equipment to Level 10',
+      condition: { type: 'equipmentLevel', threshold: 10 },
+      reward: { type: 'cashBonus', amount: 500 },
+      achieved: false,
+    },
+  ];
+
+  const machine = (id, name, level, upgradeCosts, owned = true) => ({
+    id, name, level, upgradeCosts, owned,
+  });
+
+  const milestoneState = (equipment, milestones = equipmentMilestones) => ({
+    restaurant: { totalServed: 0, funds: 0, reputation: 0, day: 1 },
+    equipment,
+    milestones,
+  });
+
+  it('shows the gross cost to the upcoming equipment milestone separately from its reward', () => {
+    useGameState.mockReturnValue(milestoneState([
+      machine('eq1', 'Toaster', 1, [100, 200, 400, 800, 1600, 3200, 6400, 12800, 25600]),
+    ]));
+
+    render(<MilestonePanel />);
+
+    expect(screen.getByText('Cheapest gross investment to Level 5: Toaster — $1,500')).toBeVisible();
+    expect(screen.getByText('Reward: Cash bonus $200')).toBeVisible();
+    expect(screen.queryByText(/\$1,300/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Cheapest gross investment to Level 10/)).not.toBeInTheDocument();
+  });
+
+  it('chooses the cheapest total path, not the cheapest next upgrade step', () => {
+    useGameState.mockReturnValue(milestoneState([
+      machine('eq1', 'Toaster', 4, [100, 200, 400, 800, 1600, 3200, 6400, 12800, 25600]),
+      machine('eq2', 'Oven', 1, [250, 500, 1000, 2000, 4000, 8000, 16000, 32000, 64000]),
+    ]));
+
+    render(<MilestonePanel />);
+
+    expect(screen.getByText('Cheapest gross investment to Level 5: Toaster — $800')).toBeVisible();
+  });
+
+  it('reports the estimate unavailable when there is no owned equipment', () => {
+    useGameState.mockReturnValue(milestoneState([
+      machine('eq2', 'Oven', 1, [250, 500, 1000, 2000], false),
+    ]));
+
+    render(<MilestonePanel />);
+
+    expect(screen.getByText('Cheapest gross investment to Level 5: Unavailable')).toBeVisible();
+  });
+
+  it('uses the next unachieved equipment goal and omits estimates after all goals are achieved', () => {
+    const achievedLevelFive = { ...equipmentMilestones[0], achieved: true };
+    const toaster = machine('eq1', 'Toaster', 4, [100, 200, 400, 800, 1600, 3200, 6400, 12800, 25600]);
+    useGameState.mockReturnValue(milestoneState([toaster], [
+      achievedLevelFive,
+      equipmentMilestones[1],
+    ]));
+
+    const { rerender } = render(<MilestonePanel />);
+
+    expect(screen.getByText('Cheapest gross investment to Level 10: Toaster — $50,400')).toBeVisible();
+    expect(screen.queryByText(/Cheapest gross investment to Level 5/)).not.toBeInTheDocument();
+
+    useGameState.mockReturnValue(milestoneState([toaster], [
+      achievedLevelFive,
+      { ...equipmentMilestones[1], achieved: true },
+    ]));
+    rerender(<MilestonePanel />);
+
+    expect(screen.queryByText(/Cheapest gross investment to Level/)).not.toBeInTheDocument();
+  });
+});

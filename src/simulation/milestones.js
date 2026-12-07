@@ -49,6 +49,44 @@ export function getMilestoneProgress(milestone, state) {
   return Math.min(100, Math.max(0, (metric / threshold) * 100));
 }
 
+export function getEquipmentMilestoneInvestment(state, milestones = state?.milestones) {
+  const currentLevel = getMilestoneMetric({ condition: { type: 'equipmentLevel' } }, state);
+  const milestone = (Array.isArray(milestones) ? milestones : [])
+    .filter(candidate => candidate?.achieved !== true
+      && candidate?.condition?.type === 'equipmentLevel'
+      && Number.isFinite(candidate.condition.threshold)
+      && candidate.condition.threshold > 0
+      && (currentLevel === undefined || candidate.condition.threshold > currentLevel))
+    .sort((left, right) => left.condition.threshold - right.condition.threshold)[0];
+  if (!milestone) return null;
+
+  const targetLevel = Math.ceil(milestone.condition.threshold);
+  let cheapest;
+  for (const equipment of Array.isArray(state?.equipment) ? state.equipment : []) {
+    if (!equipment?.owned || typeof equipment.name !== 'string' || equipment.name.trim() === ''
+      || !Number.isInteger(equipment.level) || equipment.level < 1) continue;
+
+    let cost = 0;
+    for (let level = equipment.level; level < targetLevel; level++) {
+      const stepCost = equipment.upgradeCosts?.[level - 1];
+      if (!Number.isFinite(stepCost) || stepCost < 0) {
+        cost = null;
+        break;
+      }
+      cost += stepCost;
+      if (!Number.isFinite(cost)) {
+        cost = null;
+        break;
+      }
+    }
+    if (cost === null) continue;
+
+    if (!cheapest || cost < cheapest.cost) cheapest = { name: equipment.name, cost };
+  }
+
+  return { milestone, targetLevel, cheapest };
+}
+
 export function checkMilestones(state) {
   const milestones = normaliseMilestones(state?.milestones, []);
   let notifications = state?.notifications || [];
