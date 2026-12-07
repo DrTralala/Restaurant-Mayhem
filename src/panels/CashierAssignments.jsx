@@ -90,27 +90,45 @@ function reasonMessage(reason) {
   }
 }
 
-function hasEligibleAssignedCashier(stations, staff, customers, now) {
-  return stations.some(station => {
-    if (station?.assignedStaffId == null) return false;
-    const owners = staff.filter(worker => worker?.id === station.assignedStaffId);
-    if (owners.length !== 1) return false;
+function hasEligibleAssignedCashierAtStation(station, staff, customers, now) {
+  if (station?.assignedStaffId == null) return false;
+  const owners = staff.filter(worker => worker?.id === station.assignedStaffId);
+  if (owners.length !== 1) return false;
 
-    const worker = owners[0];
-    if (isServiceEligible(worker, now)) return true;
-    if (!isActivePaymentOwnerEligible(worker, now)) return false;
+  const worker = owners[0];
+  if (isServiceEligible(worker, now)) return true;
+  if (!isActivePaymentOwnerEligible(worker, now)) return false;
 
-    return customers.some(customer =>
-      customer?.id === worker.task.customerId
-      && customer.cashierStationId === station.id
-      && ['checkout_moving', 'checkout_processing'].includes(customer.state)
-      && worker.task.stationId === station.id);
-  });
+  return customers.some(customer =>
+    customer?.id === worker.task.customerId
+    && customer.cashierStationId === station.id
+    && ['checkout_moving', 'checkout_processing'].includes(customer.state)
+    && worker.task.stationId === station.id);
 }
 
-function checkoutStaffingWarning(stations) {
+function hasEligibleAssignedCashier(stations, staff, customers, now) {
+  return stations.some(station =>
+    hasEligibleAssignedCashierAtStation(station, staff, customers, now));
+}
+
+function firstUncoveredMovingStation(stations, staff, customers, now) {
+  for (const customer of customers) {
+    if (customer?.state !== 'checkout_moving' || customer.cashierStationId == null) continue;
+    const station = stations.find(candidate => candidate?.id === customer.cashierStationId);
+    if (station && !hasEligibleAssignedCashierAtStation(station, staff, customers, now)) {
+      return station;
+    }
+  }
+  return null;
+}
+
+function checkoutStaffingWarning(stations, uncoveredMovingStation = null) {
   if (stations.length === 0) {
     return 'Checkout demand is waiting, but no cashier station is available. Place a cashier station from the items catalogue, then assign an eligible waiter.';
+  }
+  if (uncoveredMovingStation) {
+    const stationId = String(uncoveredMovingStation.id);
+    return `A checkout is moving to cashier station ${stationId} without an eligible assigned waiter. Staffed cashiers at other stations cannot take over this route; keep station ${stationId} staffed before future checkout demand is routed there.`;
   }
   return 'Checkout demand is waiting, but no eligible assigned waiter can take payment. Assign an eligible waiter to an available cashier station, or hire or restore one if none are available.';
 }
@@ -127,9 +145,12 @@ export default function CashierAssignments() {
   const displayLabels = staffDisplayLabels(staff);
   const now = Number.isFinite(state.restaurant?.gameTime) ? state.restaurant.gameTime : 0;
   const hasCheckoutDemand = customers.some(isCheckoutState);
+  const hasEligibleCashier = hasEligibleAssignedCashier(stations, staff, customers, now);
+  const uncoveredMovingStation = hasEligibleCashier
+    ? firstUncoveredMovingStation(stations, staff, customers, now) : null;
   const staffingWarning = hasCheckoutDemand
-    && !hasEligibleAssignedCashier(stations, staff, customers, now)
-    ? checkoutStaffingWarning(stations) : '';
+    && (!hasEligibleCashier || uncoveredMovingStation)
+    ? checkoutStaffingWarning(stations, uncoveredMovingStation) : '';
   const eligibleWaiters = staff.filter(worker => validIdentity(worker?.id)
     && staff.filter(candidate => candidate?.id === worker.id).length === 1
     && isServiceEligible(worker, now));

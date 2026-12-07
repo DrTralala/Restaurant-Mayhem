@@ -353,6 +353,23 @@ describe('CashierAssignments', () => {
     expect(screen.getAllByRole('status')).toHaveLength(1);
   });
 
+  it('warns when a moving diner is routed to an unstaffed station despite another staffed station', () => {
+    useGameState.mockReturnValue(makeState({
+      cashierStations: [
+        { id: 'A', x: 800, y: 120, w: 40, h: 40 },
+        { id: 'B', x: 600, y: 120, w: 40, h: 40, assignedStaffId: 'w1' },
+      ],
+      customers: [{ id: 'c1', state: 'checkout_moving', cashierStationId: 'A' }],
+    }));
+    useDispatch.mockReturnValue(vi.fn());
+
+    render(<CashierAssignments />);
+
+    const warning = screen.getByRole('status');
+    expect(warning).toHaveTextContent(/checkout.*station A/i);
+    expect(warning).toHaveTextContent(/staffed cashier.*cannot take over/i);
+  });
+
   it('warns when queued demand has only an unavailable assigned waiter', () => {
     useGameState.mockReturnValue(makeState({
       staff: [
