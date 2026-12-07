@@ -320,7 +320,7 @@ describe('MenuPanel drinks', () => {
     render(<MenuPanel />);
     fireEvent.click(screen.getByRole('button', { name: 'Cookbook' }));
     expect(screen.getByRole('heading', { name: 'Cookbook' })).toBeInTheDocument();
-    expect(screen.getAllByRole('article')).toHaveLength(13);
+    expect(screen.getAllByRole('article')).toHaveLength(14);
     expect(screen.queryByRole('region', { name: 'Menu affordability' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Back to menu' }));
     expect(screen.getByRole('button', { name: 'Cookbook' })).toBeEnabled();
@@ -2518,6 +2518,27 @@ describe('MenuPanel next recipe discovery', () => {
     expect(toastCard.getByText('Next discovery: Cheese Toast after 1 more paid portion.'))
       .toBeInTheDocument();
     expect(toastCard.getByText('Paid today: 0')).toBeInTheDocument();
+  });
+
+  it('shows Cucumber Soup one paid Gazpacho portion away from its three-of-three requirement', () => {
+    let state = withOwnedAuthoredDishes(createInitialState(), [
+      { id: 'menu-gazpacho', cookbookId: 'gazpacho' },
+    ]);
+    state.equipment = state.equipment.map(item => item.id === 'eq4'
+      ? { ...item, owned: true } : item);
+    state.paidVisitSequence = 2;
+    state.cookbook = { ...state.cookbook, lastAppliedPaidVisitSequence: 2, entries: {
+      ...state.cookbook.entries,
+      gazpacho: { ...state.cookbook.entries.gazpacho, paidPortions: 2 },
+    } };
+    state.cookbook = reconcileCookbookDiscoveries(state);
+    useGameState.mockReturnValue(state);
+    useDispatch.mockReturnValue(vi.fn());
+    render(<MenuPanel />);
+
+    const gazpacho = within(screen.getByRole('article', { name: 'Gazpacho menu item' }));
+    expect(gazpacho.getByText('Next discovery: Cucumber Soup after 1 more paid portion.'))
+      .toBeInTheDocument();
   });
 
   it('shows cumulative remaining paid portions and removes the target after the third Cheese Toast', () => {

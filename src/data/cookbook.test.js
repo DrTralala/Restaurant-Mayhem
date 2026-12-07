@@ -16,13 +16,14 @@ describe('authored catalogue', () => {
       ['shoestring-fries', 100, 8],
       ['fried-chicken', 250, 20],
       ['gazpacho', 125, 16],
+      ['cucumber-soup', 125, 11],
       ['fish-bisque', 225, 20],
       ['coffee-jelly', 150, 12],
       ['affogato', 250, 22],
     ]);
   });
 
-  it('provides the thirteen deterministic equipment and discovery choices', () => {
+  it('provides the fourteen deterministic equipment and discovery choices', () => {
     expect(COOKBOOK_RECIPES.map(({ id, base, method, requiredEquipmentId, prepTime, popularity, price }) =>
       [id, base, method, requiredEquipmentId, prepTime, popularity, price])).toEqual([
       ['toast', 'Bread', 'Toasted', 'eq1', 60, 50, 12],
@@ -35,11 +36,19 @@ describe('authored catalogue', () => {
       ['shoestring-fries', 'Potato', 'Fried', 'eq3', 70, 45, 8],
       ['fried-chicken', 'Chicken', 'Fried', 'eq3', 165, 78, 20],
       ['gazpacho', 'Vegetables', 'Blended', 'eq4', 75, 55, 16],
+      ['cucumber-soup', 'Vegetables', 'Blended', 'eq4', 50, 45, 11],
       ['fish-bisque', 'Fish', 'Blended', 'eq4', 135, 68, 20],
       ['coffee-jelly', 'Coffee', 'Brewed', 'eq5', 90, 45, 12],
       ['affogato', 'Coffee', 'Brewed', 'eq5', 180, 70, 22],
     ]);
     expect(getCookbookRecipe('gazpacho').requirements).toEqual([{ type: 'equipment', equipmentId: 'eq4' }]);
+    expect(getCookbookRecipe('cucumber-soup')).toMatchObject({ name: 'Cucumber Soup',
+      base: 'Vegetables', method: 'Blended', requiredEquipmentId: 'eq4', prepTime: 50,
+      popularity: 45, price: 11, purchaseCost: 125, quality: 1, cuisine: 'generic',
+      requirements: [
+        { type: 'equipment', equipmentId: 'eq4' },
+        { type: 'paidPortions', cookbookId: 'gazpacho', count: 3 },
+      ] });
     expect(getCookbookRecipe('fish-bisque')).toMatchObject({ name: 'Fish Bisque', base: 'Fish',
       method: 'Blended', requiredEquipmentId: 'eq4', prepTime: 135, popularity: 68,
       price: 20, quality: 1, cuisine: 'generic', requirements: [

@@ -78,6 +78,8 @@ describe('migrateLegacyCookbook', () => {
     expect(Object.keys(migrated.cookbook.entries)).toEqual(Object.keys(createCookbookState().entries));
     expect(migrated.cookbook.entries.gazpacho).toEqual({ discovered: false, owned: false, paidPortions: 0, perk: null,
       menuSettings: { name: 'Gazpacho', price: 16, quality: 1 } });
+    expect(migrated.cookbook.entries['cucumber-soup']).toEqual({ discovered: false, owned: false,
+      paidPortions: 0, perk: null, menuSettings: { name: 'Cucumber Soup', price: 11, quality: 1 } });
     expect(migrated.cookbook.entries['fish-bisque']).toEqual({ discovered: false, owned: false, paidPortions: 0, perk: null,
       menuSettings: { name: 'Fish Bisque', price: 20, quality: 1 } });
     expect(migrated.cookbook.entries['baked-eggs']).toEqual({ discovered: false, owned: false, paidPortions: 0, perk: null,
@@ -167,6 +169,19 @@ describe('cookbook catalogue save-version boundary', () => {
     raw.version = 14;
     delete raw.cookbook.entries['coffee-jelly'];
     delete raw.cookbook.entries.affogato;
+    const serialized = JSON.stringify(raw);
+    localStorage.setItem('restaurant-sim-save', serialized);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    expect(loadStateResult()).toEqual({ state: null, reason: 'incompatible' });
+    expect(() => hydrateState(raw, createInitialState())).toThrow(/incompatible/i);
+    expect(localStorage.getItem('restaurant-sim-save')).toBe(serialized);
+  });
+
+  it('classifies a prior v15 thirteen-recipe save as incompatible, not invalid', () => {
+    const raw = createInitialState();
+    raw.version = 15;
+    delete raw.cookbook.entries['cucumber-soup'];
     const serialized = JSON.stringify(raw);
     localStorage.setItem('restaurant-sim-save', serialized);
     vi.spyOn(console, 'warn').mockImplementation(() => {});

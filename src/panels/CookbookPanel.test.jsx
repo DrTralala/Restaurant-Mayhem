@@ -33,6 +33,27 @@ function paidToast(state, count) {
   return state;
 }
 
+function paidGazpacho(state, count) {
+  state.equipment = state.equipment.map(item => item.id === 'eq4'
+    ? { ...item, owned: true } : item);
+  state.cookbook = reconcileCookbookDiscoveries(state);
+  state = gameReducer(state, { type: 'BUY_COOKBOOK_RECIPE', cookbookId: 'gazpacho' });
+  state = gameReducer(state, { type: 'ADD_COOKBOOK_DISH', cookbookId: 'gazpacho' });
+  for (let index = 0; index < count; index += 1) {
+    const sequence = state.paidVisitSequence + 1;
+    const outcome = { schemaVersion: 1, sequence, customerId: `c${sequence}`, partyId: `p${sequence}`,
+      paidAt: 36000 + sequence, menuOutcome: 'ordered', foodOutcome: 'delivered',
+      serviceContractId: null, serviceContractGuestId: null, subtotal: 16, tip: 2, totalPaid: 18,
+      dish: { serviceItemId: `i${sequence}`, menuItemId: 'cookbook:gazpacho',
+        cookbookId: 'gazpacho', priceAtOrder: 16, chargedAmount: 16,
+        fulfilled: true, paid: true } };
+    state = { ...state, paidVisitSequence: sequence,
+      cookbook: applyCookbookPaidVisit(state.cookbook, outcome) };
+    state.cookbook = reconcileCookbookDiscoveries(state);
+  }
+  return state;
+}
+
 const statefulHarness = { current: null };
 
 function StatefulCookbookPanel({ initial, actions }) {
@@ -57,9 +78,9 @@ describe('CookbookPanel', () => {
     useDispatch.mockReturnValue(dispatch);
   });
 
-  it('shows all thirteen named recipes, numeric locked requirements and starter progress', () => {
+  it('shows all fourteen named recipes, numeric locked requirements and starter progress', () => {
     render(<CookbookPanel onClose={vi.fn()} />);
-    expect(screen.getAllByRole('article')).toHaveLength(13);
+    expect(screen.getAllByRole('article')).toHaveLength(14);
     const toast = within(screen.getByRole('article', { name: 'Toasted Bread recipe' }));
     expect(toast.getByText('On menu')).toBeInTheDocument();
     expect(toast.getByText('Paid portions: 0/15')).toBeInTheDocument();
@@ -82,6 +103,10 @@ describe('CookbookPanel', () => {
     expect(gazpacho.getByText('Locked — meet the discovery requirements below')).toBeInTheDocument();
     expect(gazpacho.getByText('Own Blender: 0/1')).toBeInTheDocument();
     expect(gazpacho.getByRole('button', { name: 'Add Gazpacho to menu' })).toBeDisabled();
+    const cucumberSoup = within(screen.getByRole('article', { name: 'Cucumber Soup recipe' }));
+    expect(cucumberSoup.getByText('Own Blender: 0/1')).toBeInTheDocument();
+    expect(cucumberSoup.getByText('Gazpacho paid portions: 0/3')).toBeInTheDocument();
+    expect(cucumberSoup.getByRole('button', { name: 'Add Cucumber Soup to menu' })).toBeDisabled();
     const fishBisque = within(screen.getByRole('article', { name: 'Fish Bisque recipe' }));
     expect(fishBisque.getByText('Own Blender: 0/1')).toBeInTheDocument();
     expect(fishBisque.getByText('Gazpacho paid portions: 0/5')).toBeInTheDocument();
@@ -225,6 +250,33 @@ describe('CookbookPanel', () => {
     expect(dispatch).toHaveBeenCalledWith({ type: 'BUY_COOKBOOK_RECIPE', cookbookId: 'gazpacho' });
   });
 
+  it('offers Cucumber Soup in Ready actions only after three paid Gazpacho portions', () => {
+    state = paidGazpacho(state, 2);
+    const view = render(<CookbookPanel onClose={vi.fn()} />);
+    const cucumberSoup = () => within(screen.getByRole('article', { name: 'Cucumber Soup recipe' }));
+    expect(cucumberSoup().getByText('Locked — meet the discovery requirements below'))
+      .toBeInTheDocument();
+    expect(cucumberSoup().getByText('Gazpacho paid portions: 2/3')).toBeInTheDocument();
+    expect(screen.getByText('0 recipes have ready actions.')).toBeInTheDocument();
+
+    state = paidGazpacho(state, 1);
+    view.rerender(<CookbookPanel onClose={vi.fn()} />);
+    expect(cucumberSoup().getByText('Discovered')).toBeInTheDocument();
+    expect(cucumberSoup().getByText('Gazpacho paid portions: 3/3')).toBeInTheDocument();
+    expect(cucumberSoup().getByText(/One-time recipe purchase:/))
+      .toHaveTextContent('One-time recipe purchase: $125');
+    expect(cucumberSoup().getByText(/Menu price:/))
+      .toHaveTextContent('Menu price: $11 per paid dish · Quality 1');
+    expect(cucumberSoup().getByRole('button', { name: 'Buy recipe — $125' })).toBeEnabled();
+    expect(screen.getByText('1 recipes have ready actions.')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ready actions' }));
+    expect(screen.getAllByRole('article')).toHaveLength(1);
+    expect(screen.getByRole('article', { name: 'Cucumber Soup recipe' })).toBeInTheDocument();
+    fireEvent.click(cucumberSoup().getByRole('button', { name: 'Buy recipe — $125' }));
+    expect(dispatch).toHaveBeenCalledWith({ type: 'BUY_COOKBOOK_RECIPE', cookbookId: 'cucumber-soup' });
+  });
+
   it('offers Fish Bisque after Blender ownership and five paid Gazpacho portions', () => {
     state.equipment = state.equipment.map(item => item.id === 'eq4' ? { ...item, owned: true } : item);
     state.cookbook.entries.gazpacho = { ...state.cookbook.entries.gazpacho,
@@ -356,7 +408,7 @@ describe('CookbookPanel', () => {
     expect(all).toHaveAttribute('aria-pressed', 'true');
     expect(ready).toHaveAttribute('aria-pressed', 'false');
     expect(within(group).getByText('1 recipes have ready actions.')).toBeInTheDocument();
-    expect(screen.getAllByRole('article')).toHaveLength(13);
+    expect(screen.getAllByRole('article')).toHaveLength(14);
     fireEvent.click(ready);
     expect(all).toHaveAttribute('aria-pressed', 'false');
     expect(ready).toHaveAttribute('aria-pressed', 'true');
@@ -365,7 +417,7 @@ describe('CookbookPanel', () => {
     fireEvent.click(all);
     expect(all).toHaveAttribute('aria-pressed', 'true');
     expect(ready).toHaveAttribute('aria-pressed', 'false');
-    expect(screen.getAllByRole('article')).toHaveLength(13);
+    expect(screen.getAllByRole('article')).toHaveLength(14);
     expect(dispatch).not.toHaveBeenCalled();
   });
 
@@ -380,11 +432,12 @@ describe('CookbookPanel', () => {
     state.cookbook = reconcileCookbookDiscoveries(state);
     render(<CookbookPanel onClose={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Ready actions' }));
-    expect(screen.getByText('4 recipes have ready actions.')).toBeInTheDocument();
-    expect(screen.getAllByRole('article')).toHaveLength(4);
+    expect(screen.getByText('5 recipes have ready actions.')).toBeInTheDocument();
+    expect(screen.getAllByRole('article')).toHaveLength(5);
     expect(screen.getByRole('article', { name: 'Toasted Bread recipe' })).toBeInTheDocument();
     expect(screen.getByRole('article', { name: 'Cheese Toast recipe' })).toBeInTheDocument();
     expect(screen.getByRole('article', { name: 'Gazpacho recipe' })).toBeInTheDocument();
+    expect(screen.getByRole('article', { name: 'Cucumber Soup recipe' })).toBeInTheDocument();
     expect(screen.getByRole('article', { name: 'Fish Bisque recipe' })).toBeInTheDocument();
     expect(screen.queryByRole('article', { name: 'Roast Vegetables recipe' })).not.toBeInTheDocument();
   });
@@ -423,8 +476,8 @@ describe('CookbookPanel', () => {
   it('computes each recipe status exactly once per render', () => {
     getCookbookEntryStatus.mockClear();
     render(<CookbookPanel onClose={vi.fn()} />);
-    expect(getCookbookEntryStatus).toHaveBeenCalledTimes(13);
-    expect(new Set(getCookbookEntryStatus.mock.calls.map(([, cookbookId]) => cookbookId)).size).toBe(13);
+    expect(getCookbookEntryStatus).toHaveBeenCalledTimes(14);
+    expect(new Set(getCookbookEntryStatus.mock.calls.map(([, cookbookId]) => cookbookId)).size).toBe(14);
   });
 
   it('shows the empty ready message when no recipe has a ready action', () => {
@@ -474,7 +527,8 @@ describe('CookbookPanel', () => {
     ]);
     expect(screen.getAllByRole('article').map(article => article.getAttribute('aria-label'))).toEqual([
       'Toasted Bread recipe', 'Cheese Toast recipe', 'Cinnamon Toast recipe', 'Roast Vegetables recipe', 'Baked Eggs recipe', 'Baked Potato recipe',
-      'Crispy Fries recipe', 'Shoestring Fries recipe', 'Fried Chicken recipe', 'Gazpacho recipe', 'Fish Bisque recipe',
+      'Crispy Fries recipe', 'Shoestring Fries recipe', 'Fried Chicken recipe', 'Gazpacho recipe',
+      'Cucumber Soup recipe', 'Fish Bisque recipe',
       'Coffee Jelly recipe', 'Affogato recipe',
     ]);
 
@@ -488,7 +542,7 @@ describe('CookbookPanel', () => {
     ]);
     fireEvent.change(equipment, { target: { value: 'eq4' } });
     expect(screen.getAllByRole('article').map(article => article.getAttribute('aria-label'))).toEqual([
-      'Gazpacho recipe', 'Fish Bisque recipe',
+      'Gazpacho recipe', 'Cucumber Soup recipe', 'Fish Bisque recipe',
     ]);
     expect(within(screen.getByRole('article', { name: 'Gazpacho recipe' }))
       .getByText('Locked — meet the discovery requirements below')).toBeInTheDocument();
@@ -521,7 +575,7 @@ describe('CookbookPanel', () => {
       'Crispy Fries recipe', 'Shoestring Fries recipe', 'Fried Chicken recipe',
     ]);
     fireEvent.change(equipment, { target: { value: 'all' } });
-    expect(screen.getAllByRole('article')).toHaveLength(13);
+    expect(screen.getAllByRole('article')).toHaveLength(14);
     expect(dispatch).not.toHaveBeenCalled();
   });
 

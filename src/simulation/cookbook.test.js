@@ -353,9 +353,11 @@ describe('Blender recipe', () => {
   it('constructs schema 3 with undiscovered default Oven and Blender recipe entries', () => {
     const cookbook = createCookbookState(3);
     expect(cookbook).toMatchObject({ schemaVersion: 3, lastAppliedPaidVisitSequence: 3 });
-    expect(Object.keys(cookbook.entries)).toHaveLength(13);
+    expect(Object.keys(cookbook.entries)).toHaveLength(14);
     expect(cookbook.entries.gazpacho).toEqual({ discovered: false, owned: false, paidPortions: 0, perk: null,
       menuSettings: { name: 'Gazpacho', price: 16, quality: 1 } });
+    expect(cookbook.entries['cucumber-soup']).toEqual({ discovered: false, owned: false,
+      paidPortions: 0, perk: null, menuSettings: { name: 'Cucumber Soup', price: 11, quality: 1 } });
     expect(cookbook.entries['fish-bisque']).toEqual({ discovered: false, owned: false, paidPortions: 0, perk: null,
       menuSettings: { name: 'Fish Bisque', price: 20, quality: 1 } });
     expect(cookbook.entries['cinnamon-toast']).toEqual({ discovered: false, owned: false, paidPortions: 0, perk: null,

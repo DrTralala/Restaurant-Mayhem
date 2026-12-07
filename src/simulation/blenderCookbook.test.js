@@ -170,6 +170,53 @@ describe('Blender recipe gameplay', () => {
     });
   });
 
+  it('discovers, buys, and prepares Cucumber Soup after three paid Gazpacho portions', () => {
+    let state = payGazpacho(baseState(), 2);
+    expect(getCookbookEntryStatus(state, 'cucumber-soup')).toMatchObject({
+      discovered: false,
+      requirements: [
+        { type: 'equipment', id: 'eq4', current: 1, required: 1, met: true },
+        { type: 'paidPortions', id: 'gazpacho', current: 2, required: 3, met: false },
+      ],
+    });
+
+    state = payGazpacho(state, 1);
+    expect(getCookbookEntryStatus(state, 'cucumber-soup')).toMatchObject({
+      discovered: true, owned: false, equipmentOwned: true, stationAvailable: false,
+      purchaseCost: 125, canBuy: true, canAdd: false,
+      requirements: [
+        { type: 'equipment', id: 'eq4', current: 1, required: 1, met: true },
+        { type: 'paidPortions', id: 'gazpacho', current: 3, required: 3, met: true },
+      ],
+    });
+
+    state = reduceCookbookAction(state, {
+      type: 'BUY_COOKBOOK_RECIPE', cookbookId: 'cucumber-soup',
+    });
+    state = reduceCookbookAction(state, {
+      type: 'ADD_COOKBOOK_DISH', cookbookId: 'cucumber-soup',
+    });
+    expect(state.dishes.at(-1)).toMatchObject({ id: 'cookbook:cucumber-soup',
+      cookbookId: 'cucumber-soup', name: 'Cucumber Soup', base: 'Vegetables',
+      method: 'Blended', requiredEquipmentId: 'eq4', cuisine: 'generic',
+      price: 11, quality: 1, prepTime: 50, popularity: 45, unlocked: true });
+
+    state = withStation(state, 'k4', 'eq4');
+    state = order(state);
+    expect(state.customers[0].dishOrderSnapshot).toMatchObject({
+      cookbookId: 'cucumber-soup', prepTime: 50, popularity: 45, price: 11,
+    });
+    const cook = { id: 'cook', role: 'cook', skill: 1 };
+    expect(getEligibleCookingItems(state, cook, state.kitchenStations[0])).toHaveLength(1);
+    const oven = withStation(state, 'k2', 'eq2');
+    expect(getEligibleCookingItems(oven, cook, oven.kitchenStations[0])).toHaveLength(0);
+    state = preparing(state, 'k4');
+    expect(processKitchen({ ...state, restaurant: { ...state.restaurant, gameTime: 36049 } })
+      .serviceItems[0].state).toBe('preparing');
+    expect(processKitchen({ ...state, restaurant: { ...state.restaurant, gameTime: 36050 } })
+      .serviceItems[0].state).toBe('ready');
+  });
+
   it.each([
     ['an unrelated authored dish', { cookbookId: 'toast' }],
     ['a custom dish', { cookbookId: null }],
