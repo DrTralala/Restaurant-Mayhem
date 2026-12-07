@@ -6,6 +6,7 @@ import {
   isDishBacklogCapReached,
 } from './dishBacklog';
 import { createCustomerOrder, cancelCustomerFood } from './serviceItems';
+import { buildAffordableBaskets } from './menuEconomy';
 import { withOwnedAuthoredDishes } from './menuTestFixtures';
 
 const dishes = [
@@ -29,6 +30,21 @@ function diner(id, overrides = {}) {
 }
 
 describe('per-dish backlog caps', () => {
+  it('scans kitchen items once for a capped walk-in menu and never for a booked menu', () => {
+    const state = menuState();
+    state.restaurant.dishBacklogCaps.push({ id: 'fries', cap: 1 });
+    state.serviceItems.push({ id: 'a', kind: 'dish', menuItemId: 'fries', state: 'ready' });
+    let scans = 0;
+    state.serviceItems[Symbol.iterator] = function () {
+      scans++;
+      return Array.prototype[Symbol.iterator].call(this);
+    };
+    expect(buildAffordableBaskets(state, diner('A')).map(b => b.dish.id)).toEqual(['toast']);
+    expect(scans).toBe(1);
+    expect(buildAffordableBaskets(state, diner('B', { serviceContractId: 'booked' }))
+      .map(b => b.dish.id)).toEqual(['toast', 'fries']);
+    expect(scans).toBe(1);
+  });
   it('defaults off and counts each live accepted dish portion once until delivery or cancellation', () => {
     const state = menuState({
       customers: [

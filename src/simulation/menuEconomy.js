@@ -3,7 +3,7 @@ import { getWalkInArchetypeMix } from '../data/customerArchetypes';
 import { clampReputation } from './balance';
 import { getResolvedDish } from './cookbook';
 import { getMenuSalesCount } from './menuSales';
-import { isDishBacklogCapReached } from './dishBacklog';
+import { getDishBacklogCap, getDishOutstandingCounts } from './dishBacklog';
 import { clampDishPrice, getDishValueAcceptance } from './dishPricing';
 import { isFoodieCampaignActive } from './foodieCampaign';
 
@@ -147,13 +147,20 @@ function applyPriceOverride(item, kind, priceOverride) {
 function buildMenuBaskets(state, customer, priceOverride = null) {
   const contractBypass = typeof customer?.serviceContractId === 'string'
     && customer.serviceContractId.length > 0;
+  let outstandingCounts;
+  function belowBacklogCap(dish) {
+    const cap = getDishBacklogCap(state, dish.id);
+    if (cap === null) return true;
+    outstandingCounts ??= getDishOutstandingCounts(state);
+    return (outstandingCounts.get(dish.id) ?? 0) < cap;
+  }
   const dishes = (state?.dishes || []).map(dish => applyPriceOverride(
     getResolvedDish(state, dish.id), 'dish', priceOverride,
   ))
     .filter(dish => Number.isFinite(dish?.price))
     .filter(dish => contractBypass || (!isMenuItemSuspended(state, 'dish', dish.id)
       && !isMenuItemSalesThresholdReached(state, 'dish', dish.id)
-      && !isDishBacklogCapReached(state, dish.id)));
+      && belowBacklogCap(dish)));
   const drinks = (state?.unlockedDrinkIds || [])
     .map(id => applyPriceOverride(getResolvedDrink(state, id), 'drink', priceOverride)).filter(Boolean)
     .filter(drink => contractBypass || (!isMenuItemSuspended(state, 'drink', drink.id)
