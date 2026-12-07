@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { prioritiseQueuedParty } from './queuePriority';
+import { moveQueuedPartyUp, prioritiseQueuedParty } from './queuePriority';
 
 function party(partyId, extra = {}) {
   return {
@@ -61,5 +61,43 @@ describe('prioritiseQueuedParty', () => {
     expect(next[1]).toBe(first);
     expect(next[1].extra).toBe(first.extra);
     expect(queue).toEqual([first, selected, last]);
+  });
+});
+
+describe('moveQueuedPartyUp', () => {
+  it('swaps one adjacent pair while preserving party and member data', () => {
+    const queue = Object.freeze(['a', 'b', 'c', 'd'].map(id => Object.freeze({
+      partyId: id,
+      members: Object.freeze([Object.freeze({
+        id: `${id}-member`, partyId: id, queuePatience: 17, patience: 23,
+      })]),
+      marker: Object.freeze({ id }),
+    })));
+    const snapshot = JSON.stringify(queue);
+
+    const next = moveQueuedPartyUp(queue, 'c', 'b');
+
+    expect(next).not.toBe(queue);
+    expect(next.map(record => record.partyId)).toEqual(['a', 'c', 'b', 'd']);
+    expect(next[0]).toBe(queue[0]);
+    expect(next[1]).toBe(queue[2]);
+    expect(next[2]).toBe(queue[1]);
+    expect(next[3]).toBe(queue[3]);
+    expect(JSON.stringify(queue)).toBe(snapshot);
+    expect(next[1].members[0]).toBe(queue[2].members[0]);
+    expect(next[1].members[0]).toMatchObject({ queuePatience: 17, patience: 23 });
+  });
+
+  it.each([
+    ['stale predecessor', [party('a'), party('b'), party('c')], 'c', 'a'],
+    ['already first', [party('a'), party('b')], 'a', 'missing'],
+    ['missing party', [party('a'), party('b')], 'missing', 'a'],
+    ['duplicate party IDs', [party('a'), party('b'), party('b')], 'b', 'a'],
+    ['malformed queue entry', [party('a'), null, party('b')], 'b', 'a'],
+    ['blank party ID', [party('a'), party('b')], ' ', 'a'],
+    ['blank expected predecessor', [party('a'), party('b')], 'b', ' '],
+    ['missing expected predecessor', [party('a'), party('b')], 'b', null],
+  ])('returns the original queue for %s', (_label, queue, partyId, expectedPredecessorId) => {
+    expect(moveQueuedPartyUp(queue, partyId, expectedPredecessorId)).toBe(queue);
   });
 });

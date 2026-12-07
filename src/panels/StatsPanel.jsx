@@ -386,6 +386,8 @@ export default function StatsPanel({ onLocateTable, locateDisabled = false, loca
           <ul aria-label="Queue patience" style={{ listStyle: 'none', padding: 0, margin: 0, display: 'grid', gap: 8 }}>
             {queuePatience.map((party, index) => {
               const fit = getPartySizeFit(state, party.guestCount);
+              const expectedPredecessorId = queuePatience[index - 1]?.partyId;
+              const moveDisabled = index === 0 || careerDecisionPending;
               return (
                 <li key={party.partyId} style={statBox}>
                   <div>Party {index + 1}: {party.guestCount} {party.guestCount === 1 ? 'guest' : 'guests'}</div>
@@ -399,20 +401,26 @@ export default function StatsPanel({ onLocateTable, locateDisabled = false, loca
                   )}
                   <button
                     type="button"
-                    disabled={index === 0 || careerDecisionPending}
+                    disabled={moveDisabled}
                     aria-describedby={queuePriorityHelpId}
                     onClick={() => {
-                      if (index === 0 || careerDecisionPending) return;
-                      dispatch({ type: 'PRIORITISE_QUEUE_PARTY', partyId: party.partyId });
+                      if (moveDisabled || typeof expectedPredecessorId !== 'string'
+                        || expectedPredecessorId.trim().length === 0
+                        || typeof party.partyId !== 'string' || party.partyId.trim().length === 0) return;
+                      dispatch({
+                        type: 'MOVE_QUEUE_PARTY_UP',
+                        partyId: party.partyId,
+                        expectedPredecessorId,
+                      });
                     }}
                     style={{
                       ...TYPOGRAPHY.control,
                       marginTop: 8,
                       padding: '6px 8px',
-                      cursor: index === 0 || careerDecisionPending ? 'not-allowed' : 'pointer',
+                      cursor: moveDisabled ? 'not-allowed' : 'pointer',
                     }}
                   >
-                    Prioritise party {party.partyId}
+                    Move party {party.partyId} up one place
                   </button>
                 </li>
               );
@@ -420,7 +428,7 @@ export default function StatsPanel({ onLocateTable, locateDisabled = false, loca
           </ul>
         )}
         <p id={queuePriorityHelpId} style={{ ...TYPOGRAPHY.secondary, color: '#888', marginTop: 8 }}>
-          Priority changes consideration order only; it does not seat a party immediately or move anyone physically in line, and may delay older parties.
+          Moving a party up swaps it with the party immediately ahead. It changes consideration order only and does not move anyone physically in line; it may delay older parties.
         </p>
         <p style={{ ...TYPOGRAPHY.secondary, color: '#888', marginTop: 8 }}>
           All queued parties are included, even those not shown outside. A party leaves when any guest runs out of queue patience. Percentages show the lowest-remaining guest's share of their own maximum. At current queue pressure, assuming no seating, arrivals or closing. This is game time until patience runs out, not a seating wait estimate. Pausing the simulation stops the countdown.

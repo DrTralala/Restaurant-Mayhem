@@ -543,25 +543,30 @@ it('does not imply immediate seating when a fitting table is occupied', () => {
   expect(mockUseDispatch).not.toHaveBeenCalled();
 });
 
-it('offers opaque per-party priority controls and disables the first and career-gated actions', () => {
+it('offers opaque adjacent queue controls with stale predecessor and career guards', () => {
   mockUseGameState.mockReturnValue({
     ...baseState,
     queue: [
       { partyId: 'opaque-first', members: [queuedMember()] },
+      { partyId: 'opaque-middle', members: [queuedMember()] },
       { partyId: 'opaque-selected', members: [queuedMember()] },
     ],
   });
   const { rerender } = render(<StatsPanel />);
 
-  const first = screen.getByRole('button', { name: 'Prioritise party opaque-first' });
-  const selected = screen.getByRole('button', { name: 'Prioritise party opaque-selected' });
+  const first = screen.getByRole('button', { name: 'Move party opaque-first up one place' });
+  const middle = screen.getByRole('button', { name: 'Move party opaque-middle up one place' });
+  const selected = screen.getByRole('button', { name: 'Move party opaque-selected up one place' });
   expect(first).toBeDisabled();
+  expect(middle).toBeEnabled();
   expect(selected).toBeEnabled();
-  expect(screen.getByText(/Priority changes consideration order only; it does not seat a party immediately or move anyone physically in line, and may delay older parties\./))
+  expect(screen.getByText('Moving a party up swaps it with the party immediately ahead. '
+    + 'It changes consideration order only and does not move anyone physically in line; '
+    + 'it may delay older parties.'))
     .toBeInTheDocument();
   fireEvent.click(selected);
   expect(mockUseDispatch).toHaveBeenCalledWith({
-    type: 'PRIORITISE_QUEUE_PARTY', partyId: 'opaque-selected',
+    type: 'MOVE_QUEUE_PARTY_UP', partyId: 'opaque-selected', expectedPredecessorId: 'opaque-middle',
   });
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   expect(document.querySelector('[aria-live="assertive"]')).toBeNull();
@@ -572,12 +577,13 @@ it('offers opaque per-party priority controls and disables the first and career-
     careerRun: { needsDecision: true },
     queue: [
       { partyId: 'career-first', members: [queuedMember()] },
+      { partyId: 'career-middle', members: [queuedMember()] },
       { partyId: 'career-second', members: [queuedMember()] },
     ],
   });
   rerender(<StatsPanel />);
-  const careerFirst = screen.getByRole('button', { name: 'Prioritise party career-first' });
-  const careerSecond = screen.getByRole('button', { name: 'Prioritise party career-second' });
+  const careerFirst = screen.getByRole('button', { name: 'Move party career-first up one place' });
+  const careerSecond = screen.getByRole('button', { name: 'Move party career-second up one place' });
   expect(careerFirst).toBeDisabled();
   expect(careerSecond).toBeDisabled();
   careerSecond.disabled = false;

@@ -3908,4 +3908,56 @@ describe('GameProvider fixture sale expectations', () => {
       type: 'PRIORITISE_QUEUE_PARTY', partyId: 'selected',
     })).toBe(state);
   });
+
+  it('moves one party up only when its rendered predecessor is still current', () => {
+    const queue = ['a', 'b', 'c', 'd'].map(partyId => ({
+      partyId,
+      members: [{ id: `${partyId}-member`, partyId, queuePatience: 12, patience: 30 }],
+    }));
+    const queueSlots = [{ memberId: 'c-member', partyId: 'c', x: 973, y: 420, slot: 2 }];
+    const state = { ...createInitialState(), queue, queueSlots };
+
+    const next = gameReducer(state, {
+      type: 'MOVE_QUEUE_PARTY_UP', partyId: 'c', expectedPredecessorId: 'b',
+    });
+
+    expect(next.queue.map(party => party.partyId)).toEqual(['a', 'c', 'b', 'd']);
+    expect(next.queue[1]).toBe(queue[2]);
+    expect(next.queue[2]).toBe(queue[1]);
+    expect(next.queue[1].members).toBe(queue[2].members);
+    expect(next.queue[1].members[0]).toMatchObject({ queuePatience: 12, patience: 30 });
+    expect(queue.map(party => party.partyId)).toEqual(['a', 'b', 'c', 'd']);
+    expect(next.queueSlots).toBe(queueSlots);
+
+    const stale = gameReducer(state, {
+      type: 'MOVE_QUEUE_PARTY_UP', partyId: 'c', expectedPredecessorId: 'a',
+    });
+    expect(stale).toBe(state);
+  });
+
+  it('rejects ambiguous queue IDs and a move during a pending career decision', () => {
+    const ambiguous = {
+      ...createInitialState(),
+      queue: [
+        { partyId: 'a', members: [{ id: 'a-member' }] },
+        { partyId: 'b', members: [{ id: 'b-member' }] },
+        { partyId: 'b', members: [{ id: 'other-b-member' }] },
+      ],
+    };
+    expect(gameReducer(ambiguous, {
+      type: 'MOVE_QUEUE_PARTY_UP', partyId: 'b', expectedPredecessorId: 'a',
+    })).toBe(ambiguous);
+
+    const pending = {
+      ...createInitialState(),
+      queue: [
+        { partyId: 'a', members: [{ id: 'a-member' }] },
+        { partyId: 'b', members: [{ id: 'b-member' }] },
+      ],
+      careerRun: { needsDecision: true },
+    };
+    expect(gameReducer(pending, {
+      type: 'MOVE_QUEUE_PARTY_UP', partyId: 'b', expectedPredecessorId: 'a',
+    })).toBe(pending);
+  });
 });

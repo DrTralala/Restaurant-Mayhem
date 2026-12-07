@@ -60,7 +60,7 @@ import { moveFixtures } from './fixtureMoves';
 import { invalidateMovementRuntime, moveStaff } from './staffMoves';
 import { getFixtureSaleEligibility, sellFixtures } from './fixtureSales';
 import { newSpatialIssues, quarantineNavigation } from '../simulation/navigation/occupancy';
-import { prioritiseQueuedParty } from '../simulation/queuePriority';
+import { moveQueuedPartyUp, prioritiseQueuedParty } from '../simulation/queuePriority';
 import { STAFF_CLEANING_FOCUS_VALUES } from '../simulation/cleaningFocus';
 import { getRushableDish } from '../simulation/dishRush';
 import { purchaseFoodieCampaign } from '../simulation/foodieCampaign';
@@ -673,6 +673,12 @@ function reduceGameAction(state, action) {
       const nextQueue = prioritiseQueuedParty(state.queue, action.partyId);
       return nextQueue === state.queue ? state : { ...state, queue: nextQueue };
     }
+    case 'MOVE_QUEUE_PARTY_UP': {
+      const nextQueue = moveQueuedPartyUp(
+        state.queue, action.partyId, action.expectedPredecessorId,
+      );
+      return nextQueue === state.queue ? state : { ...state, queue: nextQueue };
+    }
     case 'ASSIGN_CASHIER': {
       const prepared = prepareCashierAssignment(state, action.stationId, action.staffId);
       return !prepared.ok || prepared.cashierStations === state.cashierStations
@@ -1256,6 +1262,7 @@ export function gameReducer(state, action) {
   candidate = reconcileRushedDish(candidate);
   if (candidate === state || action.type === 'TICK' || action.type === 'LOAD_STATE'
     || action.type === 'PRIORITISE_QUEUE_PARTY'
+    || action.type === 'MOVE_QUEUE_PARTY_UP'
     || action.type === 'SET_TABLE_ADMISSION_HOLD'
     || action.type === 'SET_TABLE_ADMISSION_MODE'
     || action.type === 'SET_TABLE_MIN_PARTY_SIZE'
