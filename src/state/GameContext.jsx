@@ -64,6 +64,7 @@ import { prioritiseQueuedParty } from '../simulation/queuePriority';
 import { STAFF_CLEANING_FOCUS_VALUES } from '../simulation/cleaningFocus';
 import { getRushableDish } from '../simulation/dishRush';
 import { purchaseFoodieCampaign } from '../simulation/foodieCampaign';
+import { getTableAdmissionMode, TABLE_ADMISSION_MODES } from '../simulation/tableLifecycle';
 
 function canAfford(state, cost) {
   return Number.isFinite(cost)
@@ -636,6 +637,28 @@ const STAFF_REST_AMENITY_PREFERENCES = new Set(STAFF_REST_AMENITY_PREFERENCE_VAL
 const STAFF_DISH_BATCH_MODES = new Set(['immediate', 'wait-for-pair']);
 const SEATING_POLICIES = new Set(['automatic', 'best-fit']);
 
+function setTableAdmissionMode(state, id, mode) {
+  const validId = (typeof id === 'string' && id.length > 0)
+    || (Number.isSafeInteger(id) && id >= 0);
+  if (!validId || !TABLE_ADMISSION_MODES.includes(mode) || !Array.isArray(state.tables)) {
+    return state;
+  }
+  const matches = state.tables.filter(table => sameId(table?.id, id));
+  if (matches.length !== 1) return state;
+  const table = matches[0];
+  const currentMode = getTableAdmissionMode(table);
+  if (currentMode === mode) return state;
+  // Match the existing hold control: changes are made while empty, except that
+  // a stale full hold can always be released after the table becomes occupied.
+  if (table.status !== 'empty' && !(currentMode === 'held' && mode === 'open')) return state;
+  return {
+    ...state,
+    tables: state.tables.map(candidate => candidate === table
+      ? { ...candidate, admissionMode: mode, admissionHeld: mode === 'held' }
+      : candidate),
+  };
+}
+
 function reduceGameAction(state, action) {
   const cookbookResult = reduceCookbookAction(state, action);
   if (cookbookResult !== null) return cookbookResult;
@@ -1079,20 +1102,11 @@ function reduceGameAction(state, action) {
       };
     }
     case 'SET_TABLE_ADMISSION_HOLD': {
-      const validId = (typeof action.id === 'string' && action.id.length > 0)
-        || (Number.isSafeInteger(action.id) && action.id >= 0);
-      if (!validId || typeof action.held !== 'boolean' || !Array.isArray(state.tables)) return state;
-      const matches = (state.tables || []).filter(table => sameId(table?.id, action.id));
-      if (matches.length !== 1) return state;
-      const table = matches[0];
-      if (action.held && table.status !== 'empty') return state;
-      if ((table.admissionHeld === true) === action.held) return state;
-      return {
-        ...state,
-        tables: state.tables.map(candidate => candidate === table
-          ? { ...candidate, admissionHeld: action.held }
-          : candidate),
-      };
+      if (typeof action.held !== 'boolean') return state;
+      return setTableAdmissionMode(state, action.id, action.held ? 'held' : 'open');
+    }
+    case 'SET_TABLE_ADMISSION_MODE': {
+      return setTableAdmissionMode(state, action.id, action.mode);
     }
     case 'SET_TABLE_MIN_PARTY_SIZE': {
       const validId = (typeof action.id === 'string' && action.id.length > 0)
@@ -1243,6 +1257,7 @@ export function gameReducer(state, action) {
   if (candidate === state || action.type === 'TICK' || action.type === 'LOAD_STATE'
     || action.type === 'PRIORITISE_QUEUE_PARTY'
     || action.type === 'SET_TABLE_ADMISSION_HOLD'
+    || action.type === 'SET_TABLE_ADMISSION_MODE'
     || action.type === 'SET_TABLE_MIN_PARTY_SIZE'
     || action.type === 'SET_MENU_SALES_THRESHOLD'
     || action.type === 'SET_DISH_BACKLOG_CAP'

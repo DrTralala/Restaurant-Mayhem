@@ -156,16 +156,17 @@ it('mounts table seating holds as a separate statistics section', () => {
   const holds = screen.getByRole('region', { name: 'Table seating holds' });
   expect(within(holds).getByRole('heading', { name: 'Table seating holds' }))
     .toBeInTheDocument();
-  expect(within(holds).getByRole('button', { name: 'Hold seating for table stats-table' }))
+  const admission = within(holds).getByRole('combobox', {
+    name: 'Seating admission for table stats-table',
+  });
+  expect(admission)
     .toBeEnabled();
   expect(within(screen.getByRole('region', { name: 'Service now' }))
     .queryByRole('button', { name: /seating for table/ })).not.toBeInTheDocument();
 
-  fireEvent.click(within(holds).getByRole('button', {
-    name: 'Hold seating for table stats-table',
-  }));
+  fireEvent.change(admission, { target: { value: 'held' } });
   expect(mockUseDispatch).toHaveBeenCalledWith({
-    type: 'SET_TABLE_ADMISSION_HOLD', id: 'stats-table', held: true,
+    type: 'SET_TABLE_ADMISSION_MODE', id: 'stats-table', mode: 'held',
   });
 });
 

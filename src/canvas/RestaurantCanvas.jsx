@@ -2,6 +2,7 @@ import { useRef, useEffect, useLayoutEffect, useCallback, useState } from 'react
 import { useGameState, useDispatch, useGameGeneration } from '../state/GameContext';
 import { useRenderState, useRuntimeFault } from '../state/SimulationRuntime';
 import { isCareerDecisionPending } from '../simulation/careerRun';
+import { getTableAdmissionMode, TABLE_ADMISSION_MODES } from '../simulation/tableLifecycle';
 import { calculateFitCamera, createCamera, screenToWorld, adjustCameraZoom } from './camera';
 import { getTableLocatePoint } from './tableLocatePoint';
 import { loadSprites } from './sprites';
@@ -1379,16 +1380,18 @@ export default function RestaurantCanvas({
   const menuTable = menu?.type === 'table'
     ? (state.tables || []).find(table => String(table?.id) === String(menu.data?.id)) || null
     : null;
-  const menuTableHeld = menuTable?.admissionHeld === true;
+  const menuTableAdmissionMode = getTableAdmissionMode(menuTable);
   const careerDecisionPending = isCareerDecisionPending(state);
-  const menuTableHoldDisabled = careerDecisionPending
-    || (!menuTableHeld && menuTable?.status !== 'empty');
+  const menuTableCanReleaseStaleHold = menuTableAdmissionMode === 'held'
+    && menuTable?.status !== 'empty';
+  const menuTableAdmissionDisabled = careerDecisionPending
+    || (menuTable?.status !== 'empty' && !menuTableCanReleaseStaleHold);
 
-  const handleTableAdmissionHold = () => {
-    if (!menuTable || careerDecisionPending) return;
-    const held = menuTable.admissionHeld === true;
-    if (!held && menuTable.status !== 'empty') return;
-    dispatch({ type: 'SET_TABLE_ADMISSION_HOLD', id: menuTable.id, held: !held });
+  const handleTableAdmissionMode = mode => {
+    if (!menuTable || careerDecisionPending || !TABLE_ADMISSION_MODES.includes(mode)) return;
+    if (menuTable.status !== 'empty'
+      && !(menuTableCanReleaseStaleHold && mode === 'open')) return;
+    dispatch({ type: 'SET_TABLE_ADMISSION_MODE', id: menuTable.id, mode });
     setMenu(null);
   };
 
@@ -1443,15 +1446,26 @@ export default function RestaurantCanvas({
           {menu?.type === 'table' && menuTable && (
             <>
               <div style={{ ...TYPOGRAPHY.secondary, color: '#f1c66a', padding: '2px 8px' }}>
-                This hold blocks seating for all parties, including active contract guests.
+                A full hold blocks seating for all parties, including active contract guests.
+                Bookings only admits booked contract guests; existing reservations are unaffected.
               </div>
-              <button
-                onClick={handleTableAdmissionHold}
-                disabled={menuTableHoldDisabled}
+              <label htmlFor={`canvas-table-admission-${String(menuTable.id)}`} style={menuBtn}>
+                Seating admission
+              </label>
+              <select
+                id={`canvas-table-admission-${String(menuTable.id)}`}
+                aria-label={`Seating admission for table ${menuTable.id}`}
+                value={menuTableAdmissionMode}
+                disabled={menuTableAdmissionDisabled}
+                onChange={event => handleTableAdmissionMode(event.target.value)}
                 style={menuBtn}
               >
-                {menuTableHeld ? 'Release seating' : 'Hold seating'}
-              </button>
+                <option value="open">Open</option>
+                <option value="bookings-only" disabled={menuTable.status !== 'empty'}>
+                  Bookings only
+                </option>
+                <option value="held">Full hold</option>
+              </select>
             </>
           )}
           {menuDoor && (

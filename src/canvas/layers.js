@@ -27,6 +27,7 @@ import { getCanvasFont } from '../typography';
 import { drawSprite } from './sprites';
 import { createRenderIndexes } from './renderIndexes';
 import { drawHighTopCounter } from './highTopCounterDrawing';
+import { getTableAdmissionMode } from '../simulation/tableLifecycle';
 
 export { drawStickFigure };
 
@@ -397,16 +398,20 @@ export function drawFurnitureLayer(ctx, state, camera, sprites = {}, indexes = c
 
   // Keep the admission status visible above linked chairs that can overlap its label.
   for (const table of state.tables) {
-    if (table.admissionHeld !== true) continue;
+    const admissionMode = getTableAdmissionMode(table);
+    if (admissionMode === 'open') continue;
+    const marker = admissionMode === 'held' ? 'Hold' : 'Book';
+    const label = admissionMode === 'held' ? 'Seating held' : 'Bookings only';
+    const colour = admissionMode === 'held' ? '#ffd166' : '#9ed5ff';
     if (table.highTopCounterId != null) {
       ctx.save();
       ctx.fillStyle = '#2b2116';
       ctx.fillRect(table.x, table.y, 20, 20);
-      drawObjectLabel(ctx, 'Hold', { x: table.x, y: table.y, w: 20, h: 20 }, {
+      drawObjectLabel(ctx, marker, { x: table.x, y: table.y, w: 20, h: 20 }, {
         font: getCanvasFont('compact', 7),
         lineHeight: 8,
         padding: 1,
-        color: '#ffd166',
+        color: colour,
       });
       ctx.restore();
       continue;
@@ -414,11 +419,11 @@ export function drawFurnitureLayer(ctx, state, camera, sprites = {}, indexes = c
     ctx.save();
     ctx.fillStyle = '#2b2116';
     ctx.fillRect(table.x - 12, table.y - 12, 64, 12);
-    ctx.fillStyle = '#ffd166';
+    ctx.fillStyle = colour;
     ctx.font = getCanvasFont('compact');
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('Seating held', table.x + 20, table.y - 6);
+    ctx.fillText(label, table.x + 20, table.y - 6);
     ctx.restore();
   }
 

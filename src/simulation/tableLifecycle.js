@@ -3,6 +3,26 @@ import { isCheckoutState } from './checkout';
 
 // 16 px is the shared character/fixture spacing used across the movement domain.
 const CHAIR_SPACING = 16;
+export const TABLE_ADMISSION_MODES = Object.freeze(['open', 'bookings-only', 'held']);
+
+export function getTableAdmissionMode(table) {
+  if (table?.admissionHeld === true) return 'held';
+  return TABLE_ADMISSION_MODES.includes(table?.admissionMode)
+    ? table.admissionMode : 'open';
+}
+
+function isBookedServiceParty(party) {
+  const members = Array.isArray(party?.members) ? party.members : [];
+  const contractId = members[0]?.serviceContractId;
+  return typeof contractId === 'string' && contractId.trim().length > 0
+    && members.every(member => member?.serviceContractId === contractId);
+}
+
+/** Shared admission policy used before planning and at reservation commit. */
+export function canAdmitPartyToTable(table, party) {
+  const mode = getTableAdmissionMode(table);
+  return mode === 'open' || (mode === 'bookings-only' && isBookedServiceParty(party));
+}
 
 const finitePoint = point => Number.isFinite(point?.x) && Number.isFinite(point?.y);
 const chairCentre = chair => finitePoint(chair) ? { x: chair.x + 10, y: chair.y + 10 } : null;
@@ -11,8 +31,8 @@ const chairCentre = chair => finitePoint(chair) ? { x: chair.x + 10, y: chair.y 
  * Reserve an empty table for one party. Pure: never mutates `table` and returns
  * `null` when the table is not empty or the assignments are not usable.
  */
-export function reserveTableForParty(table, partyId, assignments) {
-  if (table?.status !== 'empty' || table.admissionHeld === true
+export function reserveTableForParty(table, partyId, assignments, party = null) {
+  if (table?.status !== 'empty' || !canAdmitPartyToTable(table, party)
     || partyId == null || !assignments?.length
     || !(assignments.length >= (table.minPartySize ?? 1))) return null;
   const customerIds = assignments.map(assignment => assignment.customerId);

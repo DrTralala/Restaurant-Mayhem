@@ -788,8 +788,10 @@ describe('strict feature persistence', () => {
   it('round-trips optional table admission holds in v11 and treats absence as false', () => {
     const fresh = createInitialState();
     expect(fresh.tables[0]).not.toHaveProperty('admissionHeld');
+    expect(fresh.tables[0]).not.toHaveProperty('admissionMode');
     expect(() => validateSavedState(fresh)).not.toThrow();
     expect(hydrateState(fresh, createInitialState()).tables[0]).not.toHaveProperty('admissionHeld');
+    expect(hydrateState(fresh, createInitialState()).tables[0]).not.toHaveProperty('admissionMode');
 
     for (const value of [true, false]) {
       localStorage.clear();
@@ -802,6 +804,28 @@ describe('strict feature persistence', () => {
       expect(loadState().tables[0].admissionHeld).toBe(value);
       expect(hydrateState(loadState(), createInitialState()).tables[0].admissionHeld).toBe(value);
       expect(hydrateState(loadState(), createInitialState()).version).toBe(raw.version);
+    }
+  });
+
+  it('round-trips bookings-only admission and validates its mode and legacy hold mirror', () => {
+    const raw = createInitialState();
+    raw.tables[0] = { ...raw.tables[0], admissionMode: 'bookings-only', admissionHeld: false };
+
+    expect(saveState(raw)).toBe(true);
+    expect(loadState().tables[0]).toMatchObject({
+      admissionMode: 'bookings-only', admissionHeld: false,
+    });
+    expect(hydrateState(loadState(), createInitialState()).tables[0]).toMatchObject({
+      admissionMode: 'bookings-only', admissionHeld: false,
+    });
+
+    for (const [admissionMode, admissionHeld] of [
+      ['book-only', false], ['bookings-only', true], ['held', false],
+    ]) {
+      const malformed = createInitialState();
+      malformed.tables[0] = { ...malformed.tables[0], admissionMode, admissionHeld };
+      expect(() => validateSavedState(malformed)).toThrow(/admissionMode|admissionHeld/);
+      expect(() => hydrateState(malformed, createInitialState())).toThrow(/admissionMode|admissionHeld/);
     }
   });
 

@@ -1652,7 +1652,9 @@ describe('table admission holds', () => {
       type: 'SET_TABLE_ADMISSION_HOLD', id: 't1', held: true,
     });
 
-    expect(held.tables[0]).toEqual({ ...state.tables[0], admissionHeld: true });
+    expect(held.tables[0]).toEqual({
+      ...state.tables[0], admissionMode: 'held', admissionHeld: true,
+    });
     expect(held.tables[1]).toBe(state.tables[1]);
     expect(held.chairs).toBe(state.chairs);
     expect(held.restaurant).toBe(state.restaurant);
@@ -1661,7 +1663,9 @@ describe('table admission holds', () => {
       type: 'SET_TABLE_ADMISSION_HOLD', id: 't2', held: false,
     });
 
-    expect(released.tables[1]).toEqual({ ...held.tables[1], admissionHeld: false });
+    expect(released.tables[1]).toEqual({
+      ...held.tables[1], admissionMode: 'open', admissionHeld: false,
+    });
     expect(released.tables[0]).toBe(held.tables[0]);
     expect(released.chairs).toBe(held.chairs);
     expect(released.restaurant).toBe(held.restaurant);
@@ -1697,6 +1701,62 @@ describe('table admission holds', () => {
     expect(gameReducer(state, {
       type: 'SET_TABLE_ADMISSION_HOLD', id: 't2', held: true,
     })).toBe(state);
+  });
+});
+
+describe('table admission modes', () => {
+  const action = (id, mode) => ({ type: 'SET_TABLE_ADMISSION_MODE', id, mode });
+
+  it('sets bookings-only, full hold, and open without changing default settings on other tables', () => {
+    const initial = createInitialState();
+    const bookingsOnly = gameReducer(initial, action('t1', 'bookings-only'));
+    expect(bookingsOnly.tables[0]).toMatchObject({
+      status: 'empty', admissionMode: 'bookings-only', admissionHeld: false,
+    });
+    expect(bookingsOnly.tables[1]).toBe(initial.tables[1]);
+    expect(bookingsOnly.restaurant).toBe(initial.restaurant);
+
+    const held = gameReducer(bookingsOnly, action('t1', 'held'));
+    expect(held.tables[0]).toMatchObject({ admissionMode: 'held', admissionHeld: true });
+    const open = gameReducer(held, action('t1', 'open'));
+    expect(open.tables[0]).toMatchObject({ admissionMode: 'open', admissionHeld: false });
+  });
+
+  it.each([
+    ['missing table ID', undefined, 'bookings-only'],
+    ['unknown table ID', 'missing', 'bookings-only'],
+    ['non-integer table ID', 1.5, 'bookings-only'],
+    ['unsupported mode', 't1', 'closed'],
+  ])('ignores a %s', (_label, id, mode) => {
+    const state = createInitialState();
+    expect(gameReducer(state, action(id, mode))).toBe(state);
+  });
+
+  it('only changes an empty table, except that a stale full hold can be released', () => {
+    const initial = createInitialState();
+    const occupied = {
+      ...initial,
+      tables: initial.tables.map((table, index) => index === 0
+        ? { ...table, status: 'occupied', admissionMode: 'open', admissionHeld: false }
+        : table),
+    };
+    expect(gameReducer(occupied, action('t1', 'bookings-only'))).toBe(occupied);
+
+    const staleHold = {
+      ...occupied,
+      tables: occupied.tables.map((table, index) => index === 0
+        ? { ...table, admissionMode: 'held', admissionHeld: true }
+        : table),
+    };
+    expect(gameReducer(staleHold, action('t1', 'bookings-only'))).toBe(staleHold);
+    expect(gameReducer(staleHold, action('t1', 'open')).tables[0])
+      .toMatchObject({ admissionMode: 'open', admissionHeld: false, status: 'occupied' });
+  });
+
+  it('blocks admission changes during a pending career decision', () => {
+    const initial = createInitialState();
+    const state = { ...initial, careerRun: { needsDecision: true } };
+    expect(gameReducer(state, action('t1', 'bookings-only'))).toBe(state);
   });
 });
 

@@ -34,6 +34,7 @@ const STAFF_REST_AMENITY_PREFERENCES = new Set(STAFF_REST_AMENITY_PREFERENCE_VAL
 const STAFF_DISH_BATCH_MODES = new Set(['immediate', 'wait-for-pair']);
 const REST_AMENITY_TYPES = new Set(STAFF_REST_AMENITY_TYPES);
 const SEATING_POLICIES = new Set(['automatic', 'best-fit']);
+const TABLE_ADMISSION_MODES = new Set(['open', 'bookings-only', 'held']);
 const STAFF_DUTY_PHASES = new Set([
   'available', 'finishing_task', 'blocked_handoff', 'seeking_amenity',
   'waiting_for_amenity', 'travelling', 'active', 'exiting',
@@ -436,6 +437,11 @@ function validateFixtureCollections(state) {
   tables.forEach((table, index) => {
     const path = `tables[${index}]`;
     validateOptionalBoolean(table, 'admissionHeld', path);
+    validateOptionalEnum(table, 'admissionMode', path, TABLE_ADMISSION_MODES);
+    if (has(table, 'admissionMode') && has(table, 'admissionHeld')
+      && table.admissionHeld !== (table.admissionMode === 'held')) {
+      fail(`${path}.admissionHeld`, 'must match admissionMode');
+    }
     if (!has(table, 'minPartySize')) return;
     if (!Number.isSafeInteger(table.minPartySize) || table.minPartySize < 2) {
       fail(`${path}.minPartySize`, 'must be a safe integer of at least 2');

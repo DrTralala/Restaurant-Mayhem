@@ -22,7 +22,7 @@ const queuedParty = (id, size) => ({
   members: Array.from({ length: size }, (_value, index) => ({ id: `${id}-${index}` })),
 });
 
-it('shows current table status and permits holding empty or releasing a stale occupied hold', () => {
+it('shows current table status and permits changing an empty table or releasing a stale occupied hold', () => {
   mockUseGameState.mockReturnValue({
     tables: [
       { id: 1, status: 'empty' },
@@ -35,12 +35,35 @@ it('shows current table status and permits holding empty or releasing a stale oc
   const section = screen.getByRole('region', { name: 'Table seating holds' });
   expect(within(section).getByText('Status: empty')).toBeInTheDocument();
   expect(within(section).getAllByText('Status: occupied')).toHaveLength(2);
-  expect(within(section).getByRole('button', { name: 'Hold seating for table 1' }))
+  expect(within(section).getByRole('combobox', { name: 'Seating admission for table 1' }))
+    .toHaveValue('open');
+  expect(within(section).getByRole('combobox', { name: 'Seating admission for table 1' }))
     .toBeEnabled();
-  expect(within(section).getByRole('button', { name: 'Hold seating for table 2' }))
+  expect(within(section).getByRole('combobox', { name: 'Seating admission for table 2' }))
     .toBeDisabled();
-  expect(within(section).getByRole('button', { name: 'Release seating for table 3' }))
-    .toBeEnabled();
+  expect(within(section).getByRole('combobox', { name: 'Seating admission for table 3' }))
+    .toHaveValue('held');
+});
+
+it('selects bookings-only admission for empty tables and never offers it on a busy table', () => {
+  mockUseGameState.mockReturnValue({
+    tables: [
+      { id: 'empty', status: 'empty' },
+      { id: 'busy', status: 'reserved', admissionMode: 'bookings-only' },
+    ],
+  });
+  render(<TableSeatingHolds />);
+
+  const empty = screen.getByRole('combobox', { name: 'Seating admission for table empty' });
+  expect(within(empty).getByRole('option', { name: 'Bookings only' })).toBeEnabled();
+  fireEvent.change(empty, { target: { value: 'bookings-only' } });
+  expect(mockUseDispatch).toHaveBeenCalledWith({
+    type: 'SET_TABLE_ADMISSION_MODE', id: 'empty', mode: 'bookings-only',
+  });
+
+  const busy = screen.getByRole('combobox', { name: 'Seating admission for table busy' });
+  expect(busy).toBeDisabled();
+  expect(within(busy).getByRole('option', { name: 'Bookings only' })).toBeDisabled();
 });
 
 it('skips missing, invalid, and string-equivalent ambiguous IDs', () => {
@@ -60,8 +83,9 @@ it('skips missing, invalid, and string-equivalent ambiguous IDs', () => {
   render(<TableSeatingHolds />);
 
   const section = screen.getByRole('region', { name: 'Table seating holds' });
-  expect(within(section).getAllByRole('button')).toHaveLength(1);
-  expect(within(section).getByRole('button', { name: 'Hold seating for table usable' }))
+  expect(within(section).getAllByRole('combobox', { name: /Seating admission for table/ }))
+    .toHaveLength(1);
+  expect(within(section).getByRole('combobox', { name: 'Seating admission for table usable' }))
     .toBeInTheDocument();
 });
 
@@ -110,13 +134,13 @@ it.each([0, Number.MAX_SAFE_INTEGER, ' '])(
     mockUseGameState.mockReturnValue({ tables: [{ id, status: 'empty' }] });
     render(<TableSeatingHolds />);
 
-    const button = screen.getByRole('button', {
-      name: id === ' ' ? 'Hold seating for table' : `Hold seating for table ${id}`,
+    const selector = screen.getByRole('combobox', {
+      name: id === ' ' ? 'Seating admission for table' : `Seating admission for table ${id}`,
     });
-    fireEvent.click(button);
+    fireEvent.change(selector, { target: { value: 'held' } });
 
     expect(mockUseDispatch).toHaveBeenCalledWith({
-      type: 'SET_TABLE_ADMISSION_HOLD', id, held: true,
+      type: 'SET_TABLE_ADMISSION_MODE', id, mode: 'held',
     });
   },
 );
@@ -124,21 +148,21 @@ it.each([0, Number.MAX_SAFE_INTEGER, ' '])(
 it('uses the latest rendered table state and preserves focus on a stable row through a toggle', () => {
   mockUseGameState.mockReturnValue({ tables: [{ id: 42, status: 'empty' }] });
   const { rerender } = render(<TableSeatingHolds />);
-  const holdButton = screen.getByRole('button', { name: 'Hold seating for table 42' });
-  holdButton.focus();
-  expect(holdButton).toHaveFocus();
+  const admission = screen.getByRole('combobox', { name: 'Seating admission for table 42' });
+  admission.focus();
+  expect(admission).toHaveFocus();
 
   mockUseGameState.mockReturnValue({
     tables: [{ id: 42, status: 'occupied', admissionHeld: true }],
   });
   rerender(<TableSeatingHolds />);
 
-  const releaseButton = screen.getByRole('button', { name: 'Release seating for table 42' });
-  expect(releaseButton).toBe(holdButton);
-  expect(releaseButton).toHaveFocus();
-  fireEvent.click(releaseButton);
+  const selector = screen.getByRole('combobox', { name: 'Seating admission for table 42' });
+  expect(selector).toBe(admission);
+  expect(selector).toHaveFocus();
+  fireEvent.change(selector, { target: { value: 'open' } });
   expect(mockUseDispatch).toHaveBeenCalledWith({
-    type: 'SET_TABLE_ADMISSION_HOLD', id: 42, held: false,
+    type: 'SET_TABLE_ADMISSION_MODE', id: 42, mode: 'open',
   });
 });
 
@@ -148,10 +172,10 @@ it('guards a table that became occupied before the user activates its hold butto
 
   mockUseGameState.mockReturnValue({ tables: [{ id: 't1', status: 'occupied' }] });
   rerender(<TableSeatingHolds />);
-  const button = screen.getByRole('button', { name: 'Hold seating for table t1' });
-  expect(button).toBeDisabled();
-  button.disabled = false;
-  fireEvent.click(button);
+  const selector = screen.getByRole('combobox', { name: 'Seating admission for table t1' });
+  expect(selector).toBeDisabled();
+  selector.disabled = false;
+  fireEvent.change(selector, { target: { value: 'held' } });
   expect(mockUseDispatch).not.toHaveBeenCalled();
 });
 
@@ -162,22 +186,23 @@ it('disables changes during a pending career decision and guards the handler', (
   });
   render(<TableSeatingHolds />);
 
-  const button = screen.getByRole('button', { name: 'Hold seating for table t1' });
-  expect(button).toBeDisabled();
-  button.disabled = false;
-  fireEvent.click(button);
+  const selector = screen.getByRole('combobox', { name: 'Seating admission for table t1' });
+  expect(selector).toBeDisabled();
+  selector.disabled = false;
+  fireEvent.change(selector, { target: { value: 'held' } });
   expect(mockUseDispatch).not.toHaveBeenCalled();
 });
 
-it('provides keyboard-focusable native buttons and explains unaffected seating', () => {
+it('provides an accessible selector and explains the admission choices', () => {
   mockUseGameState.mockReturnValue({ tables: [{ id: 't1', status: 'empty' }] });
   render(<TableSeatingHolds />);
 
-  const button = screen.getByRole('button', { name: 'Hold seating for table t1' });
-  expect(button.tagName).toBe('BUTTON');
-  expect(button).toHaveAttribute('type', 'button');
-  expect(button.tabIndex).toBe(0);
-  expect(screen.getByText(/Parties already seated, including contract guests, and existing reservations are unaffected\./))
+  const selector = screen.getByRole('combobox', { name: 'Seating admission for table t1' });
+  expect(selector.tagName).toBe('SELECT');
+  expect(selector.tabIndex).toBe(0);
+  expect(within(selector).getAllByRole('option').map(option => option.value))
+    .toEqual(['open', 'bookings-only', 'held']);
+  expect(screen.getByText(/Open tables admit any compatible party.*Bookings only admits booked contract guests.*Existing reservations and parties already seated are unaffected\./))
     .toBeInTheDocument();
 });
 
@@ -186,7 +211,8 @@ it('shows a concise empty state when there are no tables', () => {
 
   const section = screen.getByRole('region', { name: 'Table seating holds' });
   expect(within(section).getByText('No tables available to control.')).toBeInTheDocument();
-  expect(within(section).queryByRole('button')).not.toBeInTheDocument();
+  expect(within(section).queryByRole('combobox', { name: /Seating admission for table/ }))
+    .not.toBeInTheDocument();
 });
 
 it('dispatches the seating policy and reflects the latest persisted selection', () => {

@@ -3,6 +3,7 @@ import { TYPOGRAPHY } from '../typography';
 import { isCareerDecisionPending } from '../simulation/careerRun';
 import { normaliseCustomerQueue } from '../simulation/customerQueue';
 import { physicalTableCapacity } from '../simulation/tableFit';
+import { getTableAdmissionMode, TABLE_ADMISSION_MODES } from '../simulation/tableLifecycle';
 
 const holdRowStyle = {
   ...TYPOGRAPHY.secondary,
@@ -71,8 +72,12 @@ export default function TableSeatingHolds() {
           style={{ listStyle: 'none', padding: 0, margin: 0, display: 'grid', gap: 8 }}
         >
           {actionTables.map(table => {
-            const held = table.admissionHeld === true;
-            const disabled = pending || (!held && table.status !== 'empty');
+            const tableId = table.id;
+            const admissionMode = getTableAdmissionMode(table);
+            const admissionLabel = admissionMode === 'bookings-only' ? 'bookings only'
+              : admissionMode === 'held' ? 'full hold' : 'open';
+            const canReleaseStaleHold = admissionMode === 'held' && table.status !== 'empty';
+            const admissionDisabled = pending || (table.status !== 'empty' && !canReleaseStaleHold);
             const status = typeof table.status === 'string' && table.status.length > 0
               ? table.status : 'unavailable';
             const physicalCapacity = physicalTableCapacity(table, chairs);
@@ -88,18 +93,18 @@ export default function TableSeatingHolds() {
               (_value, index) => index + 2,
             );
             if (minimumExceedsCapacity) minimumOptions.push(minPartySize);
-            const minimumId = `table-minimum-${String(table.id)}`;
+            const minimumId = `table-minimum-${String(tableId)}`;
             const minimumWarningId = `${minimumId}-warning`;
 
             return (
-              <li key={String(table.id)} style={holdRowStyle}>
-                <div>Table {table.id}</div>
+              <li key={String(tableId)} style={holdRowStyle}>
+                <div>Table {tableId}</div>
                 <div>Status: {status}</div>
-                <div>Seating admission: {held ? 'held' : 'not held'}</div>
+                <div>Seating admission: {admissionLabel}</div>
                 {table.highTopCounterId == null && (
                   <div style={{ marginTop: 8 }}>
                     <label htmlFor={minimumId} style={TYPOGRAPHY.secondary}>
-                      Minimum party size for table {table.id}
+                      Minimum party size for table {tableId}
                     </label>
                     <select
                       id={minimumId}
@@ -112,7 +117,7 @@ export default function TableSeatingHolds() {
                         if (nextMinimum !== 1
                           && (nextMinimum < 2 || nextMinimum > physicalCapacity)) return;
                         dispatch({
-                          type: 'SET_TABLE_MIN_PARTY_SIZE', id: table.id,
+                          type: 'SET_TABLE_MIN_PARTY_SIZE', id: tableId,
                           minPartySize: nextMinimum,
                         });
                       }}
@@ -145,33 +150,40 @@ export default function TableSeatingHolds() {
                     )}
                   </div>
                 )}
-                <button
-                  type="button"
-                  disabled={disabled}
-                  onClick={() => {
-                    if (pending || (!held && table.status !== 'empty')) return;
-                    dispatch({
-                      type: 'SET_TABLE_ADMISSION_HOLD', id: table.id, held: !held,
-                    });
-                  }}
-                  style={{
-                    ...TYPOGRAPHY.control,
-                    marginTop: 8,
-                    padding: '6px 8px',
-                    cursor: disabled ? 'not-allowed' : 'pointer',
-                  }}
-                >
-                  {held ? `Release seating for table ${table.id}`
-                    : `Hold seating for table ${table.id}`}
-                </button>
+                <div style={{ marginTop: 8 }}>
+                  <label htmlFor={`table-admission-${String(tableId)}`} style={TYPOGRAPHY.secondary}>
+                    Seating admission for table {tableId}
+                  </label>
+                  <select
+                    id={`table-admission-${String(tableId)}`}
+                    aria-label={`Seating admission for table ${tableId}`}
+                    value={admissionMode}
+                    disabled={admissionDisabled}
+                    onChange={event => {
+                      const mode = event.target.value;
+                      if (pending || !TABLE_ADMISSION_MODES.includes(mode)
+                        || (table.status !== 'empty'
+                          && !(canReleaseStaleHold && mode === 'open'))) return;
+                      dispatch({ type: 'SET_TABLE_ADMISSION_MODE', id: tableId, mode });
+                    }}
+                    style={{ ...TYPOGRAPHY.control, marginLeft: 8, padding: '4px 6px' }}
+                  >
+                    <option value="open">Open</option>
+                    <option value="bookings-only" disabled={table.status !== 'empty'}>
+                      Bookings only
+                    </option>
+                    <option value="held">Full hold</option>
+                  </select>
+                </div>
               </li>
             );
           })}
         </ul>
       )}
       <p style={{ ...TYPOGRAPHY.secondary, color: '#888', marginTop: 8 }}>
-        A hold blocks new party seating at that table. Parties already seated, including contract
-        guests, and existing reservations are unaffected.
+        Open tables admit any compatible party. Bookings only admits booked contract guests and
+        leaves walk-ins waiting; a full hold blocks all new parties. Existing reservations and
+        parties already seated are unaffected.
       </p>
     </section>
   );

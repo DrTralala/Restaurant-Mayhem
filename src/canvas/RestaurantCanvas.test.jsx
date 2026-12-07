@@ -2538,14 +2538,14 @@ describe('RestaurantCanvas object movement', () => {
     expect(dispatch).toHaveBeenCalledWith({ type: 'SET_DOOR_ROLE', id: 'door1', role: 'exit' });
   });
 
-  it('toggles seating holds from the latest table state and explains their all-party contract impact', () => {
+  it('changes table admission from the latest state and explains bookings-only and full holds', () => {
     const dispatch = vi.fn();
-    const currentTable = { ...state.tables[0], admissionHeld: false };
+    const currentTable = { ...state.tables[0], admissionHeld: false, admissionMode: 'open' };
     useDispatch.mockReturnValue(dispatch);
     useGameState.mockReturnValue({ ...state, tables: [currentTable] });
     findClickedEntity.mockReturnValue({
       type: 'table',
-      data: { ...currentTable, admissionHeld: true },
+      data: { ...currentTable, admissionMode: 'held', admissionHeld: true },
       text: 'Dining table',
     });
     const { container, rerender } = render(<RestaurantCanvas managementOpen={false} />);
@@ -2553,14 +2553,18 @@ describe('RestaurantCanvas object movement', () => {
 
     fireEvent.click(canvas, { clientX: 160, clientY: 120 });
 
-    expect(screen.getByText(/blocks seating for all parties, including active contract guests/i))
+    expect(screen.getByText(/full hold blocks seating for all parties, including active contract guests/i))
       .toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Hold seating' }));
+    fireEvent.change(screen.getByRole('combobox', { name: 'Seating admission for table t1' }), {
+      target: { value: 'held' },
+    });
     expect(dispatch).toHaveBeenCalledWith({
-      type: 'SET_TABLE_ADMISSION_HOLD', id: 't1', held: true,
+      type: 'SET_TABLE_ADMISSION_MODE', id: 't1', mode: 'held',
     });
 
-    const heldTable = { ...currentTable, status: 'occupied', admissionHeld: true };
+    const heldTable = {
+      ...currentTable, status: 'occupied', admissionMode: 'held', admissionHeld: true,
+    };
     useGameState.mockReturnValue({
       ...state,
       tables: [heldTable],
@@ -2571,22 +2575,25 @@ describe('RestaurantCanvas object movement', () => {
     rerender(<RestaurantCanvas managementOpen={false} />);
 
     fireEvent.click(canvas, { clientX: 160, clientY: 120 });
-    const release = screen.getByRole('button', { name: 'Release seating' });
+    const release = screen.getByRole('combobox', { name: 'Seating admission for table t1' });
     expect(release).toBeEnabled();
-    fireEvent.click(release);
+    fireEvent.change(release, { target: { value: 'open' } });
     expect(dispatch).toHaveBeenLastCalledWith({
-      type: 'SET_TABLE_ADMISSION_HOLD', id: 't1', held: false,
+      type: 'SET_TABLE_ADMISSION_MODE', id: 't1', mode: 'open',
     });
   });
 
   it('disables enabling admission holds on non-empty tables and during career decisions', () => {
-    const table = { ...state.tables[0], status: 'occupied', admissionHeld: false };
+    const table = {
+      ...state.tables[0], status: 'occupied', admissionMode: 'open', admissionHeld: false,
+    };
     useGameState.mockReturnValue({ ...state, tables: [table] });
     findClickedEntity.mockReturnValue({ type: 'table', data: table, text: 'Dining table' });
     const { container, rerender } = render(<RestaurantCanvas managementOpen={false} />);
 
     fireEvent.click(container.querySelector('canvas'), { clientX: 160, clientY: 120 });
-    expect(screen.getByRole('button', { name: 'Hold seating' })).toBeDisabled();
+    expect(screen.getByRole('combobox', { name: 'Seating admission for table t1' }))
+      .toBeDisabled();
 
     useGameState.mockReturnValue({
       ...state,
@@ -2595,7 +2602,8 @@ describe('RestaurantCanvas object movement', () => {
     });
     rerender(<RestaurantCanvas managementOpen={false} />);
 
-    expect(screen.getByRole('button', { name: 'Hold seating' })).toBeDisabled();
+    expect(screen.getByRole('combobox', { name: 'Seating admission for table t1' }))
+      .toBeDisabled();
   });
 
   it('keeps door Move before both role actions in DOM order', () => {

@@ -3,6 +3,7 @@ import { clearNavigationGoal, setNavigationGoal } from './movement/navigationGoa
 import { recordSeatResidency } from './movement/seatedDeparture';
 import { getQueueAdmissionGateStatus, planQueuePartyAdmission } from './queueAdmission';
 import {
+  canAdmitPartyToTable,
   clearDiningOwnership,
   occupyTableForParty,
   reserveTableForParty,
@@ -425,7 +426,7 @@ function planForParty(state, party) {
       : [...candidates].sort((left, right) => capacityFor(left) - capacityFor(right))
     : candidates;
   for (const table of orderedCandidates) {
-    if (table?.status !== 'empty' || table.admissionHeld === true) continue;
+    if (table?.status !== 'empty' || !canAdmitPartyToTable(table, party)) continue;
     if (!(partySize >= (table.minPartySize ?? 1))) continue;
     // Wiping and dish collection can finish in either order; admission needs both.
     if ((state.serviceItems || []).some(item => item.tableId === table.id
@@ -457,7 +458,7 @@ export function prepareSelfSeating(state) {
     const found = planForParty(next, party);
     if (!found) continue;
     const { table, plan } = found;
-    const reserved = reserveTableForParty(table, party.partyId, plan.assignments);
+    const reserved = reserveTableForParty(table, party.partyId, plan.assignments, party);
     if (!reserved) continue;
     return {
       ...next,

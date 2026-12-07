@@ -579,7 +579,8 @@ describe('drawFurnitureLayer', () => {
     const state = {
       tables: [
         { id: 'held', x: 100, y: 100, status: 'empty', admissionHeld: true },
-        { id: 'open', x: 200, y: 100, status: 'empty', admissionHeld: false },
+        { id: 'booked', x: 200, y: 100, status: 'empty', admissionMode: 'bookings-only', admissionHeld: false },
+        { id: 'open', x: 300, y: 100, status: 'empty', admissionHeld: false },
       ],
       chairs: [], kitchenStations: [], serviceTables: [], serviceItems: [], equipment: [], dishes: [],
     };
@@ -588,6 +589,8 @@ describe('drawFurnitureLayer', () => {
 
     expect(ctx._calls.texts.filter(call => call.text === 'Seating held')).toHaveLength(1);
     expect(ctx._calls.texts.find(call => call.text === 'Seating held')).toMatchObject({ x: 120, y: 94 });
+    expect(ctx._calls.texts.filter(call => call.text === 'Bookings only')).toHaveLength(1);
+    expect(ctx._calls.texts.find(call => call.text === 'Bookings only')).toMatchObject({ x: 220, y: 94 });
   });
 
   it('draws the seating-held marker after a linked top chair that overlaps it', () => {
