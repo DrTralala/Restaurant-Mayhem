@@ -65,6 +65,46 @@ it('skips missing, invalid, and string-equivalent ambiguous IDs', () => {
     .toBeInTheDocument();
 });
 
+it('keeps the old visible order for unique IDs, zero, and mixed-type aliases', () => {
+  mockUseGameState.mockReturnValue({
+    tables: [
+      { id: 'first', status: 'empty' },
+      { id: 0, status: 'empty' },
+      { id: 1.5, status: 'empty' },
+      { id: '1.5', status: 'empty' },
+      { id: '7', status: 'empty' },
+      { id: 7, status: 'empty' },
+      { id: 'middle', status: 'empty' },
+      { id: 'last', status: 'empty' },
+    ],
+  });
+  render(<TableSeatingHolds />);
+
+  const rows = within(screen.getByRole('list', { name: 'Tables and seating holds' }))
+    .getAllByRole('listitem');
+  expect(rows.map(row => row.firstElementChild.textContent))
+    .toEqual(['Table first', 'Table 0', 'Table middle', 'Table last']);
+});
+
+it('visits table IDs a bounded number of times as the table count grows', () => {
+  const tableCount = 160;
+  let idVisits = 0;
+  const tables = Array.from({ length: tableCount }, (_value, index) => ({
+    get id() {
+      idVisits += 1;
+      return `table-${index}`;
+    },
+    status: 'empty',
+  }));
+  mockUseGameState.mockReturnValue({ tables });
+
+  render(<TableSeatingHolds />);
+
+  expect(within(screen.getByRole('list', { name: 'Tables and seating holds' }))
+    .getAllByRole('listitem')).toHaveLength(tableCount);
+  expect(idVisits).toBeLessThanOrEqual(tableCount * 10);
+});
+
 it.each([0, Number.MAX_SAFE_INTEGER, ' '])(
   'accepts reducer-valid table ID %s without changing its payload type', id => {
     mockUseGameState.mockReturnValue({ tables: [{ id, status: 'empty' }] });

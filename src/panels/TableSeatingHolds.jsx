@@ -17,10 +17,6 @@ function isValidTableId(id) {
     || (Number.isSafeInteger(id) && id >= 0);
 }
 
-function hasUniqueReducerMatch(tables, id) {
-  return tables.filter(table => table?.id != null && String(table.id) === String(id)).length === 1;
-}
-
 export default function TableSeatingHolds() {
   const state = useGameState();
   const dispatch = useDispatch();
@@ -29,8 +25,17 @@ export default function TableSeatingHolds() {
   const seatingPolicy = state?.restaurant?.seatingPolicy === 'best-fit' ? 'best-fit' : 'automatic';
   const chairs = Array.isArray(state?.chairs) ? state.chairs : [];
   const queuedParties = normaliseCustomerQueue(state?.queue);
-  const actionTables = tables.filter(table => isValidTableId(table?.id)
-    && hasUniqueReducerMatch(tables, table.id));
+  const tableIdCounts = new Map();
+  for (const table of tables) {
+    const id = table?.id;
+    if (id == null) continue;
+    const key = String(id);
+    tableIdCounts.set(key, (tableIdCounts.get(key) ?? 0) + 1);
+  }
+  const actionTables = tables.filter(table => {
+    const id = table?.id;
+    return isValidTableId(id) && tableIdCounts.get(String(id)) === 1;
+  });
 
   return (
     <section aria-label="Table seating holds" style={{ marginTop: 16 }}>
