@@ -82,4 +82,4 @@ export function clearUnavailableCashierAssignments(stations, staff, now = 0) {
   });
 }
 
-export { isServiceEligible };
+export { isActivePaymentOwnerEligible, isServiceEligible };

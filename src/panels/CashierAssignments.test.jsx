@@ -332,6 +332,109 @@ describe('CashierAssignments', () => {
     expect(dispatch).not.toHaveBeenCalled();
   });
 
+  it('shows one actionable warning for moving checkout demand without an assigned cashier', () => {
+    useGameState.mockReturnValue(makeState({
+      cashierStations: [
+        { id: 2, x: 800, y: 120, w: 40, h: 40 },
+        { id: 3, x: 600, y: 120, w: 40, h: 40 },
+      ],
+      customers: [
+        { id: 'c1', state: 'checkout_moving', cashierStationId: 2 },
+        { id: 'c2', state: 'checkout_queued', cashierStationId: null },
+      ],
+    }));
+    useDispatch.mockReturnValue(vi.fn());
+
+    render(<CashierAssignments />);
+
+    const warning = screen.getByRole('status');
+    expect(warning).toHaveTextContent(/checkout.*waiting/i);
+    expect(warning).toHaveTextContent(/assign.*eligible waiter/i);
+    expect(screen.getAllByRole('status')).toHaveLength(1);
+  });
+
+  it('warns when queued demand has only an unavailable assigned waiter', () => {
+    useGameState.mockReturnValue(makeState({
+      staff: [
+        { id: 'w1', name: 'Ada', role: 'waiter', task: null, effectiveDuty: 'pto' },
+        { id: 42, name: 'Bea', role: 'waiter', task: null },
+      ],
+      customers: [{ id: 'c1', state: 'checkout_queued', cashierStationId: null }],
+    }));
+    useDispatch.mockReturnValue(vi.fn());
+
+    render(<CashierAssignments />);
+
+    expect(screen.getByRole('status')).toHaveTextContent(/checkout.*waiting/i);
+    expect(screen.getAllByRole('status')).toHaveLength(1);
+  });
+
+  it('does not warn when an eligible assigned waiter can take moving checkout demand', () => {
+    useGameState.mockReturnValue(makeState({
+      customers: [{ id: 'c1', state: 'checkout_moving', cashierStationId: 2 }],
+    }));
+    useDispatch.mockReturnValue(vi.fn());
+
+    render(<CashierAssignments />);
+
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it('counts an eligible assigned owner taking a matching active payment', () => {
+    useGameState.mockReturnValue(makeState({
+      staff: [{
+        id: 'w1', name: 'Ada', role: 'waiter',
+        task: { type: 'take_payment', customerId: 'c1', stationId: 2, startedAt: 100 },
+      }],
+      customers: [{ id: 'c1', state: 'checkout_processing', cashierStationId: 2 }],
+    }));
+    useDispatch.mockReturnValue(vi.fn());
+
+    render(<CashierAssignments />);
+
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it('warns for queued demand if the assigned payment owner does not match it', () => {
+    useGameState.mockReturnValue(makeState({
+      staff: [{
+        id: 'w1', name: 'Ada', role: 'waiter',
+        task: { type: 'take_payment', customerId: 'different', stationId: 2, startedAt: 100 },
+      }],
+      customers: [{ id: 'c1', state: 'checkout_queued', cashierStationId: null }],
+    }));
+    useDispatch.mockReturnValue(vi.fn());
+
+    render(<CashierAssignments />);
+
+    expect(screen.getByRole('status')).toHaveTextContent(/checkout.*waiting/i);
+  });
+
+  it('does not warn with no checkout demand even when every cashier is unassigned', () => {
+    useGameState.mockReturnValue(makeState({
+      cashierStations: [{ id: 2, x: 800, y: 120, w: 40, h: 40 }],
+      customers: [],
+    }));
+    useDispatch.mockReturnValue(vi.fn());
+
+    render(<CashierAssignments />);
+
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it('shows actionable guidance when demand exists but there are no cashier stations', () => {
+    useGameState.mockReturnValue(makeState({
+      cashierStations: [],
+      customers: [{ id: 'c1', state: 'checkout_queued', cashierStationId: null }],
+    }));
+    useDispatch.mockReturnValue(vi.fn());
+
+    render(<CashierAssignments />);
+
+    expect(screen.getByRole('status')).toHaveTextContent(/place a cashier station/i);
+    expect(screen.getByRole('status')).toHaveTextContent(/assign an eligible waiter/i);
+  });
+
   it('renders nothing when there are no cashier stations', () => {
     useGameState.mockReturnValue(makeState({ cashierStations: [] }));
     useDispatch.mockReturnValue(vi.fn());

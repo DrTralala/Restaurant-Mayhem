@@ -1,8 +1,9 @@
 import { useId, useState } from 'react';
 import { useDispatch, useGameState } from '../state/GameContext';
 import { isCareerDecisionPending } from '../simulation/careerRun';
-import { isServiceEligible } from '../simulation/cashiers';
+import { isActivePaymentOwnerEligible, isServiceEligible } from '../simulation/cashiers';
 import { prepareCashierAssignment } from '../simulation/cashierAssignment';
+import { isCheckoutState } from '../simulation/checkout';
 import { TYPOGRAPHY } from '../typography';
 
 const UNASSIGNED_VALUE = 'unassigned';
@@ -89,6 +90,31 @@ function reasonMessage(reason) {
   }
 }
 
+function hasEligibleAssignedCashier(stations, staff, customers, now) {
+  return stations.some(station => {
+    if (station?.assignedStaffId == null) return false;
+    const owners = staff.filter(worker => worker?.id === station.assignedStaffId);
+    if (owners.length !== 1) return false;
+
+    const worker = owners[0];
+    if (isServiceEligible(worker, now)) return true;
+    if (!isActivePaymentOwnerEligible(worker, now)) return false;
+
+    return customers.some(customer =>
+      customer?.id === worker.task.customerId
+      && customer.cashierStationId === station.id
+      && ['checkout_moving', 'checkout_processing'].includes(customer.state)
+      && worker.task.stationId === station.id);
+  });
+}
+
+function checkoutStaffingWarning(stations) {
+  if (stations.length === 0) {
+    return 'Checkout demand is waiting, but no cashier station is available. Place a cashier station from the items catalogue, then assign an eligible waiter.';
+  }
+  return 'Checkout demand is waiting, but no eligible assigned waiter can take payment. Assign an eligible waiter to an available cashier station, or hire or restore one if none are available.';
+}
+
 export default function CashierAssignments() {
   const state = useGameState();
   const dispatch = useDispatch();
@@ -97,13 +123,24 @@ export default function CashierAssignments() {
   const decisionPending = isCareerDecisionPending(state);
   const stations = Array.isArray(state.cashierStations) ? state.cashierStations : [];
   const staff = Array.isArray(state.staff) ? state.staff : [];
+  const customers = Array.isArray(state.customers) ? state.customers : [];
   const displayLabels = staffDisplayLabels(staff);
   const now = Number.isFinite(state.restaurant?.gameTime) ? state.restaurant.gameTime : 0;
+  const hasCheckoutDemand = customers.some(isCheckoutState);
+  const staffingWarning = hasCheckoutDemand
+    && !hasEligibleAssignedCashier(stations, staff, customers, now)
+    ? checkoutStaffingWarning(stations) : '';
   const eligibleWaiters = staff.filter(worker => validIdentity(worker?.id)
     && staff.filter(candidate => candidate?.id === worker.id).length === 1
     && isServiceEligible(worker, now));
 
-  if (stations.length === 0) return null;
+  if (stations.length === 0) {
+    return staffingWarning ? (
+      <p role="status" style={{ ...TYPOGRAPHY.secondary, color: '#f2d08a', margin: '0 0 10px' }}>
+        {staffingWarning}
+      </p>
+    ) : null;
+  }
 
   return (
     <section aria-labelledby={`${sectionId}-heading`} style={{
@@ -117,6 +154,11 @@ export default function CashierAssignments() {
         These are temporary duty assignments, not staff preferences. They may clear when a waiter
         becomes unavailable; changing an assignment never interrupts an active payment.
       </p>
+      {staffingWarning && (
+        <p role="status" style={{ ...TYPOGRAPHY.secondary, color: '#f2d08a', margin: '0 0 10px' }}>
+          {staffingWarning}
+        </p>
+      )}
       {decisionPending && (
         <p role="status" style={{ ...TYPOGRAPHY.secondary, color: '#f2d08a', margin: '0 0 10px' }}>
           Resolve the career decision before changing cashier assignments.

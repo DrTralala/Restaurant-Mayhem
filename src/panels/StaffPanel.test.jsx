@@ -382,6 +382,18 @@ describe('StaffPanel', () => {
     expect(screen.queryByRole('heading', { name: 'Cashier assignments' })).not.toBeInTheDocument();
   });
 
+  it('shows cashier-station guidance for checkout demand when no station exists', () => {
+    useGameState.mockReturnValue(makeState({
+      cashierStations: [],
+      customers: [{ id: 'c1', state: 'checkout_queued', cashierStationId: null }],
+    }));
+    useDispatch.mockReturnValue(vi.fn());
+
+    render(<StaffPanel />);
+
+    expect(screen.getByRole('status')).toHaveTextContent(/place a cashier station/i);
+  });
+
   it('renders four accessible role filters and sorts a copied list by skill then stable ID', () => {
     const staff = [
       { id: 'z-worker', name: 'Zed', role: 'cook', skill: 2, morale: 80, salary: 200 },

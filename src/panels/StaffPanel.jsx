@@ -290,8 +290,7 @@ export default function StaffPanel({ onLocateStaff, locateDisabled = false, loca
         </p>
       )}
 
-      {Array.isArray(state.cashierStations) && state.cashierStations.length > 0
-        && <CashierAssignments />}
+      <CashierAssignments />
 
       <div role="group" aria-label="Filter staff by role" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
         {ROLE_FILTERS.map(filter => {
