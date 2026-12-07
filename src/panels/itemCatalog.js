@@ -3,12 +3,14 @@ import {
   DISHWASHER_MAX_LEVEL,
   getDishwasherStats,
 } from '../simulation/dishwasherProgression';
+import { SERVICE_COUNTER_CAPACITY } from '../simulation/serviceCounter';
 
 export const SHOP_ITEM_TYPES = Object.freeze([
   'table',
   'highTopCounter',
   'chair',
   'door',
+  'serviceTable',
   'cashierTable',
   'automaticDishwasher',
   'couch',
@@ -35,6 +37,10 @@ function descriptionFor(type, placeable) {
   }
   if (type === 'door') {
     return 'Adds a new entrance door. Change its role from the canvas when needed.';
+  }
+  if (type === 'serviceTable') {
+    return 'Long table where cooks place finished food and waiters pick it up. '
+      + `Holds ${SERVICE_COUNTER_CAPACITY} handoff slots.`;
   }
   if (type === 'cashierTable') {
     return 'A cashier station assigned to an available waiter when placed.';

@@ -55,13 +55,8 @@ export default function UpgradePanel({ onStartPlacement = () => {} }) {
   const menuDishes = (state.dishes || [])
     .map(dish => getResolvedDish(state, dish.id))
     .filter(Boolean);
-  const serviceTablePrice = PLACEABLES.serviceTable.price;
   const funds = state.restaurant.funds;
   const dailyPayroll = getDailyPayroll(Array.isArray(state.staff) ? state.staff : []);
-  const canBuyServiceTable = Number.isFinite(funds)
-    && Number.isFinite(serviceTablePrice)
-    && serviceTablePrice >= 0
-    && funds >= serviceTablePrice;
   const expansion = getExpansionPreview(state.restaurant);
   const expansionBalanceAfterInvestment = expansion?.affordable
     ? getBalanceAfterInvestment(funds, expansion.cost, dailyPayroll)
@@ -200,30 +195,6 @@ export default function UpgradePanel({ onStartPlacement = () => {} }) {
           }}
         >
           {!expansion ? 'Unavailable' : expansionMaxed ? 'Max' : `Expand ($${expansion.cost})`}
-        </button>
-      </div>
-
-      <h4 style={{ ...TYPOGRAPHY.subheading, color: '#f0a500', marginTop: 20, marginBottom: 8 }}>Service</h4>
-      <div style={{ background: '#1a1a2e', borderRadius: 8, padding: 12, border: '1px solid #0f3460', marginBottom: 12 }}>
-        <strong style={TYPOGRAPHY.subheading}>Service counter</strong>
-        <p style={{ ...TYPOGRAPHY.secondary, color: '#888', margin: '4px 0' }}>
-          Long table where cooks place finished food and waiters pick it up. {state.serviceTables.length} installed.
-        </p>
-        <button
-          onClick={() => {
-            if (canBuyServiceTable) onStartPlacement('serviceTable');
-          }}
-          disabled={!canBuyServiceTable}
-          style={{
-            ...TYPOGRAPHY.control,
-            background: canBuyServiceTable ? '#f0a500' : '#333',
-            color: canBuyServiceTable ? '#111' : '#666',
-            border: 'none', padding: '6px 14px', borderRadius: 4,
-            cursor: canBuyServiceTable ? 'pointer' : 'not-allowed',
-            marginTop: 6,
-          }}
-        >
-          Buy (${serviceTablePrice})
         </button>
       </div>
 

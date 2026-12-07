@@ -2276,6 +2276,7 @@ describe('GameProvider authoritative placement actions', () => {
     {
       itemType: 'serviceTable',
       cost: 300,
+      overrides: { restaurant: { funds: 300 } },
       action: { x: 400, y: 120, rotation: 1, cost: 1 },
       assertPlacement(state) {
         expect(state.serviceTables.at(-1)).toEqual({ id: 'st2', x: 400, y: 120, rotation: 1 });
@@ -2299,8 +2300,15 @@ describe('GameProvider authoritative placement actions', () => {
 
       game.dispatch({ type: 'PLACE_ITEM', itemType, ...action });
 
-    expect(game.state.restaurant.funds).toBe((overrides?.restaurant?.funds ?? 600) - cost);
+      expect(game.state.restaurant.funds).toBe((overrides?.restaurant?.funds ?? 600) - cost);
       assertPlacement(game.state);
+      if (itemType === 'serviceTable') {
+        const purchasedState = game.state;
+        game.dispatch({ type: 'PLACE_ITEM', itemType, ...action });
+        expect(game.state).toBe(purchasedState);
+        expect(game.state.restaurant.funds).toBe(0);
+        expect(game.state.serviceTables).toHaveLength(2);
+      }
     });
   }
 
@@ -2403,6 +2411,24 @@ describe('GameProvider authoritative placement actions', () => {
     expect(game.state).toBe(before);
     expect(game.state.restaurant.funds).toBe(300);
     expect(game.state.tables).toHaveLength(4);
+  });
+
+  it('rejects an overlapping service-counter placement without charging funds', () => {
+    const game = renderReducer({ restaurant: { funds: 300 } });
+    const before = game.state;
+
+    game.dispatch({
+      type: 'PLACE_ITEM',
+      itemType: 'serviceTable',
+      x: 140,
+      y: 120,
+      rotation: 0,
+      cost: 1,
+    });
+
+    expect(game.state).toBe(before);
+    expect(game.state.restaurant.funds).toBe(300);
+    expect(game.state.serviceTables).toHaveLength(1);
   });
 
   it('charges the catalogue price and assigns a free waiter to a cashier station', () => {

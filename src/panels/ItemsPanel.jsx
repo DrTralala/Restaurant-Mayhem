@@ -17,6 +17,7 @@ export default function ItemsPanel({ onStartPlacement = () => {} }) {
   const uid = useId();
   const funds = state.restaurant?.funds;
   const amenities = Array.isArray(state.staffAmenities) ? state.staffAmenities : [];
+  const serviceTableCount = Array.isArray(state.serviceTables) ? state.serviceTables.length : 0;
   const placementCopyId = `${uid}-placement-copy`;
 
   return (
@@ -35,6 +36,9 @@ export default function ItemsPanel({ onStartPlacement = () => {} }) {
           const defaultFootprint = getPlaceableDimensions(item.type, 0);
           const quarterFootprint = getPlaceableDimensions(item.type, 1);
           const rotatable = placeable?.rotatable === true;
+          const description = item.type === 'serviceTable'
+            ? `${item.description} ${serviceTableCount} installed.`
+            : item.description;
           const fundsValid = Number.isFinite(funds) && funds >= 0;
           const costValid = Number.isFinite(cost) && cost >= 0;
           const disabled = !fundsValid || !costValid || funds < cost;
@@ -57,7 +61,7 @@ export default function ItemsPanel({ onStartPlacement = () => {} }) {
           return (
              <div key={item.type} style={{ background: '#1a1a2e', borderRadius: 8, padding: 12, border: '1px solid #0f3460' }}>
                <strong style={TYPOGRAPHY.subheading}>{item.name}</strong>
-               <p id={descriptionId} style={{ ...TYPOGRAPHY.secondary, color: '#888', minHeight: 32, margin: '5px 0' }}>{item.description}</p>
+               <p id={descriptionId} style={{ ...TYPOGRAPHY.secondary, color: '#888', minHeight: 32, margin: '5px 0' }}>{description}</p>
                <p style={{ ...TYPOGRAPHY.secondary, color: '#f0a500', margin: '4px 0' }}>${cost}</p>
                <p id={footprintId} style={{ ...TYPOGRAPHY.secondary, color: '#888', margin: '4px 0' }}>
                  {`Default footprint: ${defaultFootprint.width} × ${defaultFootprint.height} world units.`}

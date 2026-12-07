@@ -813,6 +813,32 @@ describe('RestaurantCanvas object movement', () => {
     });
   });
 
+  it('cancels service-counter placement without dispatching a purchase', () => {
+    const dispatch = vi.fn();
+    const complete = vi.fn();
+    const caseState = {
+      ...placementState,
+      restaurant: { ...placementState.restaurant, funds: 300 },
+    };
+    useDispatch.mockReturnValue(dispatch);
+    useGameState.mockReturnValue(caseState);
+    const { container } = render(
+      <RestaurantCanvas
+        managementOpen={false}
+        placementRequest={{ itemType: 'serviceTable' }}
+        onPlacementComplete={complete}
+      />,
+    );
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(caseState.restaurant.funds).toBe(300);
+    expect(complete).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(/Place Service counter/)).not.toBeInTheDocument();
+    expect(container.querySelector('canvas')).toBeInTheDocument();
+  });
+
   it('rotates an existing service counter while moving it', () => {
     const dispatch = vi.fn();
     const serviceTable = { id: 'st1', x: 100, y: 120 };
@@ -887,6 +913,35 @@ describe('RestaurantCanvas object movement', () => {
     const banner = screen.getByText(/Place Dining chair/).parentElement;
     expect(banner).toBeInTheDocument();
     expect(within(banner).getByText(/chair-table/)).toBeInTheDocument();
+  });
+
+  it('keeps an overlapping service-counter placement free and active', () => {
+    const dispatch = vi.fn();
+    const complete = vi.fn();
+    const caseState = {
+      ...placementState,
+      restaurant: { ...placementState.restaurant, funds: 300 },
+      serviceTables: [{ id: 'st1', x: 140, y: 120 }],
+    };
+    useDispatch.mockReturnValue(dispatch);
+    useGameState.mockReturnValue(caseState);
+    const { container } = render(
+      <RestaurantCanvas
+        managementOpen={false}
+        placementRequest={{ itemType: 'serviceTable' }}
+        onPlacementComplete={complete}
+      />,
+    );
+    const canvas = container.querySelector('canvas');
+
+    fireEvent.mouseMove(canvas, { clientX: 140, clientY: 120, buttons: 0 });
+    fireEvent.click(canvas, { clientX: 140, clientY: 120 });
+
+    expect(dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'PLACE_ITEM' }));
+    expect(caseState.restaurant.funds).toBe(300);
+    expect(complete).not.toHaveBeenCalled();
+    expect(screen.getByText(/Place Service counter/)).toBeInTheDocument();
+    expect(screen.getByText(/Invalid: overlap/)).toBeInTheDocument();
   });
 
   it('preserves equipment metadata through preview and confirmed placement', () => {

@@ -4,6 +4,7 @@ import {
   DISHWASHER_MAX_LEVEL,
   getDishwasherStats,
 } from '../simulation/dishwasherProgression';
+import { SERVICE_COUNTER_CAPACITY } from '../simulation/serviceCounter';
 import { SHOP_ITEMS, SHOP_ITEM_TYPES } from './itemCatalog';
 
 const EXPECTED_SHOP_ITEM_TYPES = [
@@ -11,6 +12,7 @@ const EXPECTED_SHOP_ITEM_TYPES = [
   'highTopCounter',
   'chair',
   'door',
+  'serviceTable',
   'cashierTable',
   'automaticDishwasher',
   'couch',
@@ -55,6 +57,8 @@ describe('SHOP_ITEMS', () => {
       highTopCounter: 'A 4×1 countertop with four built-in chairs for solo diners. Total footprint: 4×2 squares.',
       chair: 'Adds one movable chair next to a table with an available seat.',
       door: 'Adds a new entrance door. Change its role from the canvas when needed.',
+      serviceTable: 'Long table where cooks place finished food and waiters pick it up. '
+        + `Holds ${SERVICE_COUNTER_CAPACITY} handoff slots.`,
       cashierTable: 'A cashier station assigned to an available waiter when placed.',
       automaticDishwasher: `${DISHWASHER_MAX_LEVEL} levels; level 1 washes items serially every `
         + `${levelOne.secondsPerDish} seconds and holds ${levelOne.capacity} items.`,

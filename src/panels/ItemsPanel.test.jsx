@@ -39,6 +39,31 @@ describe('ItemsPanel', () => {
       .toBeInTheDocument();
   });
 
+  it('offers one service-counter card with its installed count and canonical handoff capacity at exact funds', () => {
+    const startPlacement = vi.fn();
+    const dispatch = vi.fn();
+    useGameState.mockReturnValue({
+      restaurant: { funds: 300 },
+      serviceTables: [{ id: 'st1' }, { id: 'st2' }],
+    });
+    useDispatch.mockReturnValue(dispatch);
+
+    render(<ItemsPanel onStartPlacement={startPlacement} />);
+
+    const serviceCounters = screen.getAllByText('Service counter');
+    expect(serviceCounters).toHaveLength(1);
+    const button = screen.getByRole('button', { name: 'Buy Service counter ($300)' });
+    const card = button.parentElement;
+    expect(card).toHaveTextContent('2 installed.');
+    expect(card).toHaveTextContent('8 handoff slots');
+    expect(button).toBeEnabled();
+
+    fireEvent.click(button);
+
+    expect(startPlacement.mock.calls).toEqual([['serviceTable']]);
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
   it('offers the automatic dishwasher at $2000 with its level and capacity description', () => {
     useGameState.mockReturnValue({ restaurant: { funds: 1000 } });
     useDispatch.mockReturnValue(vi.fn());
@@ -78,6 +103,7 @@ describe('ItemsPanel', () => {
       ['Dining table', 'table'],
       ['Dining chair', 'chair'],
       ['Additional door', 'door'],
+      ['Service counter', 'serviceTable'],
       ['Cashier', 'cashierTable'],
       ['Automatic dishwasher', 'automaticDishwasher'],
       ['Couch', 'couch'],
@@ -92,6 +118,7 @@ describe('ItemsPanel', () => {
       ['table'],
       ['chair'],
       ['door'],
+      ['serviceTable'],
       ['cashierTable'],
       ['automaticDishwasher'],
       ['couch'],
@@ -301,7 +328,7 @@ describe('ItemsPanel', () => {
       useGameState.mockReturnValue({ restaurant });
       const { unmount } = render(<ItemsPanel onStartPlacement={startPlacement} />);
       const buttons = screen.getAllByRole('button', { name: /^Buy / });
-      expect(buttons).toHaveLength(10);
+      expect(buttons).toHaveLength(11);
       for (const button of buttons) {
         expect(button).toBeDisabled();
       }
@@ -373,7 +400,7 @@ describe('ItemsPanel', () => {
       const { unmount } = render(<ItemsPanel onStartPlacement={vi.fn()} />);
 
       const buttons = screen.getAllByRole('button', { name: /^Buy / });
-      expect(buttons).toHaveLength(10);
+      expect(buttons).toHaveLength(11);
       const unavailableIds = [];
       for (const button of buttons) {
         expect(button).toBeDisabled();
@@ -382,7 +409,7 @@ describe('ItemsPanel', () => {
         expect(unavailable.textContent).toBe('Funds unavailable.');
         unavailableIds.push(unavailable.id);
       }
-      expect(new Set(unavailableIds).size).toBe(10);
+      expect(new Set(unavailableIds).size).toBe(11);
 
       unmount();
     }
@@ -398,6 +425,7 @@ describe('ItemsPanel', () => {
       ['Buy High top counter', 'Default footprint: 80 × 40 world units.', 'Quarter-turn footprint: 40 × 80 world units.'],
       ['Buy Dining chair', 'Default footprint: 20 × 20 world units.', 'Quarter-turn footprint: 20 × 20 world units.'],
       ['Buy Additional door', 'Default footprint: 6 × 40 world units.', null],
+      ['Buy Service counter', 'Default footprint: 120 × 40 world units.', 'Quarter-turn footprint: 40 × 120 world units.'],
       ['Buy Cashier', 'Default footprint: 40 × 40 world units.', null],
       ['Buy Automatic dishwasher', 'Default footprint: 40 × 40 world units.', null],
       ['Buy Couch', 'Default footprint: 40 × 20 world units.', 'Quarter-turn footprint: 20 × 40 world units.'],
@@ -435,12 +463,12 @@ describe('ItemsPanel', () => {
     expect(new Set(copyIds).size).toBe(2);
 
     const buttons = screen.getAllByRole('button', { name: /^Buy / });
-    expect(buttons).toHaveLength(20);
+    expect(buttons).toHaveLength(22);
     const describedby = buttons.map(button => button.getAttribute('aria-describedby'));
-    expect(new Set(describedby).size).toBe(20);
+    expect(new Set(describedby).size).toBe(22);
     for (const [index, value] of describedby.entries()) {
       const ids = value.split(/\s+/);
-      expect(ids).toContain(copyIds[index < 10 ? 0 : 1]);
+      expect(ids).toContain(copyIds[index < 11 ? 0 : 1]);
       const card = buttons[index].parentElement;
       const quarter = within(card).queryByText(/^Quarter-turn footprint: .* world units\.$/);
       expect(new Set(ids).size).toBe(quarter ? 4 : 3);
@@ -455,7 +483,7 @@ describe('ItemsPanel', () => {
     useDispatch.mockReturnValue(vi.fn());
     render(<ItemsPanel onStartPlacement={vi.fn()} />);
 
-    for (const buttonName of ['Buy Dining chair', 'Buy Couch', 'Buy Break bench', 'Buy Arcade', 'Buy Bed']) {
+    for (const buttonName of ['Buy Dining chair', 'Buy Service counter', 'Buy Couch', 'Buy Break bench', 'Buy Arcade', 'Buy Bed']) {
       const button = screen.getByRole('button', { name: new RegExp(`^${buttonName} \\(\\$`) });
       const quarter = within(button.parentElement).getByText(/^Quarter-turn footprint: .* world units\.$/);
       expect(quarter.id).toBeTruthy();
