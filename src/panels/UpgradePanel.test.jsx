@@ -4,6 +4,7 @@ import UpgradePanel from './UpgradePanel';
 import { UPGRADES } from '../data/upgrades';
 import { createCookbookState } from '../simulation/cookbook';
 import { withOwnedAuthoredDishes } from '../simulation/menuTestFixtures';
+import { PLACEABLES } from '../data/placeables';
 
 vi.mock('../state/GameContext', () => ({
   useGameState: vi.fn(),
@@ -402,6 +403,8 @@ describe('UpgradePanel equipment upgrade safety', () => {
 });
 
 describe('UpgradePanel expansion preview', () => {
+  const expansionStationDescription = `Adds one ${PLACEABLES.kitchenStation.label} at no extra cost. It can prepare drinks; food equipment is purchased separately.`;
+
   const expansionState = (expansionLevel, funds) => ({
     upgrades: [],
     restaurant: { funds, expansionLevel },
@@ -418,7 +421,7 @@ describe('UpgradePanel expansion preview', () => {
 
     expect(screen.getByText('Level 1 / 4')).toBeVisible();
     expect(screen.getByText('Floor: 43 × 31 → 52 × 37 grid tiles.')).toBeVisible();
-    expect(screen.getByText('Adds 1 empty kitchen station at no extra cost. Equipment is purchased separately.')).toBeVisible();
+    expect(screen.getByText(expansionStationDescription)).toBeVisible();
     expect(screen.getByText('Station placement is checked on purchase. If no valid space is available, nothing is charged.')).toBeVisible();
     expect(screen.getByText('Balance after this choice and next payroll: $0.')).toBeVisible();
 
@@ -441,7 +444,7 @@ describe('UpgradePanel expansion preview', () => {
     render(<UpgradePanel />);
 
     expect(screen.getByText(`Floor: ${floorCopy} grid tiles.`)).toBeVisible();
-    expect(screen.getByText('Adds 1 empty kitchen station at no extra cost. Equipment is purchased separately.')).toBeVisible();
+    expect(screen.getByText(expansionStationDescription)).toBeVisible();
     expect(screen.getByText('Station placement is checked on purchase. If no valid space is available, nothing is charged.')).toBeVisible();
     expect(screen.getByText('Balance after this choice and next payroll: $0.')).toBeVisible();
     expect(screen.getByRole('button', { name: `Expand ($${cost})` })).toBeEnabled();
@@ -464,7 +467,7 @@ describe('UpgradePanel expansion preview', () => {
     expect(secondId).not.toBe(firstId);
     const description = document.getElementById(firstId);
     expect(description).toHaveTextContent('Floor: 43 × 31 → 52 × 37 grid tiles.');
-    expect(description).toHaveTextContent('Adds 1 empty kitchen station at no extra cost. Equipment is purchased separately.');
+    expect(description).toHaveTextContent(expansionStationDescription);
     expect(description).toHaveTextContent('Station placement is checked on purchase. If no valid space is available, nothing is charged.');
   });
 
@@ -514,7 +517,7 @@ describe('UpgradePanel expansion preview', () => {
 
     expect(screen.getByText('Level 4 / 4')).toBeVisible();
     expect(screen.getByText('Maximum expansion reached.')).toBeVisible();
-    expect(screen.queryByText(/Floor:|empty kitchen station|Funds/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Floor:|Drinks Dispenser|Funds/)).not.toBeInTheDocument();
 
     const button = screen.getByRole('button', { name: 'Max' });
     expect(button).toBeDisabled();

@@ -167,7 +167,7 @@ export default function UpgradePanel({ onStartPlacement = () => {} }) {
                 Floor: {expansion.currentFloor.width} × {expansion.currentFloor.height} → {expansion.nextFloor.width} × {expansion.nextFloor.height} grid tiles.
               </p>
               <p style={{ ...TYPOGRAPHY.secondary, color: '#888', margin: '4px 0' }}>
-                Adds 1 empty kitchen station at no extra cost. Equipment is purchased separately.
+                Adds one {PLACEABLES.kitchenStation.label} at no extra cost. It can prepare drinks; food equipment is purchased separately.
               </p>
               <p style={{ ...TYPOGRAPHY.secondary, color: '#888', margin: '4px 0' }}>
                 Station placement is checked on purchase. If no valid space is available, nothing is charged.

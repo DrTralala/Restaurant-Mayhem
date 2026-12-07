@@ -3237,6 +3237,19 @@ describe('GameProvider guarded economy actions', () => {
     expect(restored.kitchenStations).toEqual(game.state.kitchenStations);
   });
 
+  it('adds a bare Drinks Dispenser at the quoted price without changing equipment ownership', () => {
+    const game = renderReducer({ restaurant: { funds: 1000, expansionLevel: 1 } });
+    const previousStationCount = game.state.kitchenStations.length;
+    const equipmentOwnership = game.state.equipment.map(({ id, owned }) => ({ id, owned }));
+
+    game.dispatch({ type: 'EXPAND' });
+
+    expect(game.state.restaurant).toMatchObject({ funds: 0, expansionLevel: 2 });
+    expect(game.state.kitchenStations).toHaveLength(previousStationCount + 1);
+    expect(game.state.kitchenStations.at(-1)).toMatchObject({ equipmentId: null });
+    expect(game.state.equipment.map(({ id, owned }) => ({ id, owned }))).toEqual(equipmentOwnership);
+  });
+
   it('rejects expansion atomically when a real fixture blocks every post-expansion slot', () => {
     const expandedWorld = getRestaurantWorld({ expansionLevel: 2 });
     const game = renderReducer({
