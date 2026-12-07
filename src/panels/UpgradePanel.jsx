@@ -34,10 +34,10 @@ function getBalanceAfterInvestment(funds, cost, dailyPayroll) {
   return Number.isFinite(balance) ? balance : null;
 }
 
-function InvestmentBalance({ balance }) {
+function InvestmentBalance({ balance, id }) {
   return (
     <>
-      <p style={{ ...TYPOGRAPHY.secondary, color: '#888', margin: '4px 0' }}>
+      <p id={id} style={{ ...TYPOGRAPHY.secondary, color: '#888', margin: '4px 0' }}>
         Balance after this choice and next payroll: {formatBalance(balance)}.
       </p>
       {Number.isFinite(balance) && balance < 0 && (
@@ -64,6 +64,7 @@ export default function UpgradePanel({ onStartPlacement = () => {} }) {
   const expansionHelpId = useId();
   const shortfallHelpId = useId();
   const effectHelpId = useId();
+  const investmentHelpId = useId();
   const expansionMaxed = expansion != null && expansion.nextLevel == null;
   const expansionDisabled = !expansion || expansionMaxed || !expansion.affordable;
 
@@ -78,6 +79,7 @@ export default function UpgradePanel({ onStartPlacement = () => {} }) {
           const quote = getGlobalUpgradeQuote(u, state.restaurant.funds);
           const effect = getGlobalUpgradeEffectPreview(u, state.restaurant.reputation);
           const canInvest = Boolean(quote?.affordable && effect.canApply);
+          const investmentId = canInvest ? `${investmentHelpId}-global-${index}` : undefined;
           const balanceAfterInvestment = canInvest
             ? getBalanceAfterInvestment(funds, quote.cost, dailyPayroll)
             : null;
@@ -95,7 +97,7 @@ export default function UpgradePanel({ onStartPlacement = () => {} }) {
                 : 'No positive reputation gain is available with the current reputation and effect.'
             : null;
           const effectMessageId = effectMessage ? `${effectHelpId}-global-${index}` : undefined;
-          const describedBy = [shortfallId, effectMessageId].filter(Boolean).join(' ') || undefined;
+          const describedBy = [shortfallId, effectMessageId, investmentId].filter(Boolean).join(' ') || undefined;
           return (
             <div key={u.id} style={{ background: '#1a1a2e', borderRadius: 8, padding: 12, border: '1px solid #0f3460' }}>
               <strong style={TYPOGRAPHY.subheading}>{u.name}</strong>
@@ -117,7 +119,7 @@ export default function UpgradePanel({ onStartPlacement = () => {} }) {
                   {effectMessage}
                 </p>
               )}
-              {canInvest && <InvestmentBalance balance={balanceAfterInvestment} />}
+              {canInvest && <InvestmentBalance id={investmentId} balance={balanceAfterInvestment} />}
               <button
                 onClick={() => {
                   if (quote?.affordable && effect.canApply) {
@@ -215,12 +217,14 @@ export default function UpgradePanel({ onStartPlacement = () => {} }) {
             || !Number.isFinite(state.restaurant.funds)
             || state.restaurant.funds < purchaseCost;
           const canInvest = owned ? Boolean(quote?.affordable) : !purchaseDisabled;
+          const investmentId = canInvest ? `${investmentHelpId}-equipment-${index}` : undefined;
           const balanceAfterInvestment = canInvest
             ? getBalanceAfterInvestment(funds, owned ? quote.cost : purchaseCost, dailyPayroll)
             : null;
           const disabled = owned ? !quote?.affordable : purchaseDisabled;
           const shortfall = getCashShortfall(quote, state.restaurant.funds);
           const shortfallId = shortfall ? `${shortfallHelpId}-equipment-${index}` : undefined;
+          const describedBy = [shortfallId, investmentId].filter(Boolean).join(' ') || undefined;
           const multipliers = Number.isInteger(eq.level) && eq.level >= 1
             ? getEquipmentLevelMultipliers(eq.level)
             : getEquipmentLevelMultipliers(1);
@@ -251,7 +255,7 @@ export default function UpgradePanel({ onStartPlacement = () => {} }) {
                   {shortfall}
                 </p>
               )}
-              {canInvest && <InvestmentBalance balance={balanceAfterInvestment} />}
+              {canInvest && <InvestmentBalance id={investmentId} balance={balanceAfterInvestment} />}
               {!owned && (
                 <p style={{ ...TYPOGRAPHY.secondary, color: '#888', margin: '4px 0' }}>
                   Place the station to purchase. Charged only after valid placement; cancelling costs nothing.
@@ -282,7 +286,7 @@ export default function UpgradePanel({ onStartPlacement = () => {} }) {
                   }
                 }}
                 disabled={disabled}
-                aria-describedby={shortfallId}
+                aria-describedby={describedBy}
                 style={{
                   ...TYPOGRAPHY.control,
                   background: disabled ? '#333' : '#f0a500',

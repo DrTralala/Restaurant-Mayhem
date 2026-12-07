@@ -386,6 +386,7 @@ describe('UpgradePanel expansion preview', () => {
     expect(description).toHaveTextContent('Floor: 43 × 31 → 52 × 37 grid tiles.');
     expect(description).toHaveTextContent(expansionStationDescription);
     expect(description).toHaveTextContent('Station placement is checked on purchase. If no valid space is available, nothing is charged.');
+    expect(buttons[0]).toHaveAccessibleDescription(/Balance after this choice and next payroll: \$0\./);
   });
 
   it('states the shortfall for finite funds below the cost and disables the button', () => {
@@ -691,7 +692,7 @@ describe('UpgradePanel cash shortfalls', () => {
     expect(screen.queryByText(/Needs \$.* more\./)).not.toBeInTheDocument();
     const enabled = screen.getByRole('button', { name: 'Buy' });
     expect(enabled).toBeEnabled();
-    expect(enabled).not.toHaveAttribute('aria-describedby');
+    expect(enabled).toHaveAccessibleDescription(/Balance after this choice and next payroll/);
     enabled.click();
 
     expect(dispatch).toHaveBeenCalledTimes(1);
@@ -777,7 +778,7 @@ describe('UpgradePanel cash shortfalls', () => {
     expect(screen.queryByText(/Needs \$.* more\./)).not.toBeInTheDocument();
     const enabled = screen.getByRole('button', { name: 'Upgrade ($100)' });
     expect(enabled).toBeEnabled();
-    expect(enabled).not.toHaveAttribute('aria-describedby');
+    expect(enabled).toHaveAccessibleDescription(/Balance after this choice and next payroll/);
     enabled.click();
 
     expect(dispatch).toHaveBeenCalledTimes(1);
@@ -919,6 +920,88 @@ describe('UpgradePanel investment cash projections', () => {
     expect(within(card).getByText('Balance after this choice and next payroll: $0.')).toBeVisible();
     expect(within(card).queryByText('This choice would leave funds short of the next payroll.')).not.toBeInTheDocument();
     expect(within(card).getByRole('button', { name: 'Buy' })).toBeEnabled();
+  });
+});
+
+describe('UpgradePanel payroll estimate descriptions', () => {
+  const panelState = ({ upgrades = [], equipment = [], funds, expansionLevel = 1, reputation = 3, staff = [] }) => ({
+    upgrades,
+    restaurant: { funds, expansionLevel, reputation },
+    serviceTables: [],
+    equipment,
+    staff,
+  });
+
+  it('describes the global estimate without dropping existing effect guidance', () => {
+    useGameState.mockReturnValue(panelState({
+      funds: 1000,
+      staff: [{ id: 's1', salary: 100 }],
+      reputation: 4.95,
+      upgrades: [{
+        id: 'u7', name: 'Wall Art', level: 0, costs: [150],
+        effects: { type: 'reputation', value: 0.1 },
+      }],
+    }));
+    useDispatch.mockReturnValue(vi.fn());
+
+    render(<UpgradePanel />);
+
+    const card = screen.getByText('Wall Art').closest('div');
+    const button = within(card).getByRole('button', { name: 'Buy' });
+    expect(button).toBeEnabled();
+    expect(button).toHaveAccessibleDescription(/Reputation gain: \+0\.05 \(to 5\)\./);
+    expect(button).toHaveAccessibleDescription(/Balance after this choice and next payroll: \$750\./);
+  });
+
+  it('describes equipment purchase and level-up estimates from their buttons', () => {
+    useGameState.mockReturnValue(panelState({
+      funds: 1000,
+      staff: [{ id: 's1', salary: 200 }],
+      equipment: [
+        { id: 'eq1', name: 'Toaster', owned: false, level: 1, purchaseCost: 500, upgradeCosts: [100] },
+        { id: 'eq2', name: 'Oven', owned: true, level: 1, purchaseCost: 500, upgradeCosts: [250] },
+      ],
+    }));
+    useDispatch.mockReturnValue(vi.fn());
+
+    render(<UpgradePanel />);
+
+    const purchaseCard = screen.getByText('Toaster').closest('div');
+    const purchaseButton = within(purchaseCard).getByRole('button', { name: 'Buy ($500)' });
+    expect(purchaseButton).toBeEnabled();
+    expect(purchaseButton).toHaveAccessibleDescription(/Balance after this choice and next payroll: \$300\./);
+
+    const levelCard = screen.getByText('Oven').closest('div');
+    const levelButton = within(levelCard).getByRole('button', { name: 'Upgrade ($250)' });
+    expect(levelButton).toBeEnabled();
+    expect(levelButton).toHaveAccessibleDescription(/Balance after this choice and next payroll: \$550\./);
+  });
+
+  it('does not reference estimates that are not rendered and retains available shortfall guidance', () => {
+    useGameState.mockReturnValue(panelState({
+      funds: 399,
+      upgrades: [{ id: 'u3', name: 'Faster Oven', level: 0, costs: [400] }],
+      equipment: [{ id: 'eq1', name: 'Toaster', owned: false, level: 1, purchaseCost: 500, upgradeCosts: [100] }],
+    }));
+    useDispatch.mockReturnValue(vi.fn());
+
+    render(<UpgradePanel />);
+
+    const globalCard = screen.getByText('Faster Oven').closest('div');
+    const globalButton = within(globalCard).getByRole('button', { name: 'Buy' });
+    expect(globalButton).toBeDisabled();
+    expect(globalButton).toHaveAccessibleDescription('Needs $1 more.');
+    expect(globalButton).not.toHaveAccessibleDescription(/Balance after this choice and next payroll/);
+
+    const equipmentCard = screen.getByText('Toaster').closest('div');
+    const purchaseButton = within(equipmentCard).getByRole('button', { name: 'Buy ($500)' });
+    expect(purchaseButton).toBeDisabled();
+    expect(purchaseButton).not.toHaveAccessibleDescription(/Balance after this choice and next payroll/);
+
+    const expansionButton = screen.getByRole('button', { name: 'Expand ($1000)' });
+    expect(expansionButton).toBeDisabled();
+    expect(expansionButton).toHaveAccessibleDescription(/Needs \$1000 in available funds/);
+    expect(expansionButton).not.toHaveAccessibleDescription(/Balance after this choice and next payroll/);
   });
 });
 
