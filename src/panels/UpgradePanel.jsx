@@ -3,6 +3,7 @@ import { useGameState, useDispatch } from '../state/GameContext';
 import { getEquipmentLevelMultipliers, getEquipmentUpgradeQuote } from '../data/equipment';
 import { getGlobalUpgradeDescription, getGlobalUpgradeQuote } from '../data/upgrades';
 import { PLACEABLES } from '../data/placeables';
+import { getDailyPayroll } from '../simulation/clock';
 import { MAX_EXPANSION_LEVEL, getExpansionPreview } from '../simulation/expansion';
 import { getGlobalUpgradeEffectPreview } from '../simulation/globalUpgradePurchase';
 import { getResolvedDish } from '../simulation/cookbook';
@@ -23,6 +24,31 @@ function getCashShortfall(quote, funds) {
   return `Needs $${formatShortfallAmount(quote.cost - funds)} more.`;
 }
 
+function formatBalance(value) {
+  return Number.isFinite(value) ? `$${formatShortfallAmount(value)}` : 'Unavailable';
+}
+
+function getBalanceAfterInvestment(funds, cost, dailyPayroll) {
+  if (!Number.isFinite(funds) || !Number.isFinite(cost) || !Number.isFinite(dailyPayroll)) return null;
+  const balance = funds - cost - dailyPayroll;
+  return Number.isFinite(balance) ? balance : null;
+}
+
+function InvestmentBalance({ balance }) {
+  return (
+    <>
+      <p style={{ ...TYPOGRAPHY.secondary, color: '#888', margin: '4px 0' }}>
+        Balance after this choice and next payroll: {formatBalance(balance)}.
+      </p>
+      {Number.isFinite(balance) && balance < 0 && (
+        <p style={{ ...TYPOGRAPHY.secondary, color: '#f2d08a', margin: '4px 0' }}>
+          This choice would leave funds short of the next payroll.
+        </p>
+      )}
+    </>
+  );
+}
+
 export default function UpgradePanel({ onStartPlacement = () => {} }) {
   const state = useGameState();
   const dispatch = useDispatch();
@@ -31,11 +57,15 @@ export default function UpgradePanel({ onStartPlacement = () => {} }) {
     .filter(Boolean);
   const serviceTablePrice = PLACEABLES.serviceTable.price;
   const funds = state.restaurant.funds;
+  const dailyPayroll = getDailyPayroll(Array.isArray(state.staff) ? state.staff : []);
   const canBuyServiceTable = Number.isFinite(funds)
     && Number.isFinite(serviceTablePrice)
     && serviceTablePrice >= 0
     && funds >= serviceTablePrice;
   const expansion = getExpansionPreview(state.restaurant);
+  const expansionBalanceAfterInvestment = expansion?.affordable
+    ? getBalanceAfterInvestment(funds, expansion.cost, dailyPayroll)
+    : null;
   const expansionHelpId = useId();
   const shortfallHelpId = useId();
   const effectHelpId = useId();
@@ -45,10 +75,17 @@ export default function UpgradePanel({ onStartPlacement = () => {} }) {
   return (
     <div style={{ ...TYPOGRAPHY.body, color: '#ccc' }}>
       <h3 style={{ ...TYPOGRAPHY.heading, color: '#f0a500', marginBottom: 12 }}>Upgrades</h3>
+      <p style={{ ...TYPOGRAPHY.secondary, color: '#888', margin: '4px 0 8px' }}>
+        Investment balances assume current staff and salaries, include the next full daily payroll, and exclude future receipts and spending.
+      </p>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 10 }}>
         {state.upgrades.map((u, index) => {
           const quote = getGlobalUpgradeQuote(u, state.restaurant.funds);
           const effect = getGlobalUpgradeEffectPreview(u, state.restaurant.reputation);
+          const canInvest = Boolean(quote?.affordable && effect.canApply);
+          const balanceAfterInvestment = canInvest
+            ? getBalanceAfterInvestment(funds, quote.cost, dailyPayroll)
+            : null;
           const reputationEffect = u.effects?.type === 'reputation';
           const maxed = Array.isArray(u.costs) && u.costs.length > 0
             && Number.isInteger(u.level) && u.level === u.costs.length;
@@ -85,6 +122,7 @@ export default function UpgradePanel({ onStartPlacement = () => {} }) {
                   {effectMessage}
                 </p>
               )}
+              {canInvest && <InvestmentBalance balance={balanceAfterInvestment} />}
               <button
                 onClick={() => {
                   if (quote?.affordable && effect.canApply) {
@@ -135,9 +173,7 @@ export default function UpgradePanel({ onStartPlacement = () => {} }) {
                 Station placement is checked on purchase. If no valid space is available, nothing is charged.
               </p>
               {expansion.affordable && (
-                <p style={{ ...TYPOGRAPHY.secondary, color: '#888', margin: '4px 0' }}>
-                  Funds after purchase: ${expansion.fundsAfterPurchase}.
-                </p>
+                <InvestmentBalance balance={expansionBalanceAfterInvestment} />
               )}
               {!expansion.affordable && Number.isFinite(state.restaurant.funds) && (
                 <p style={{ ...TYPOGRAPHY.secondary, color: '#888', margin: '4px 0' }}>
@@ -207,6 +243,10 @@ export default function UpgradePanel({ onStartPlacement = () => {} }) {
           const purchaseDisabled = !purchaseCostValid
             || !Number.isFinite(state.restaurant.funds)
             || state.restaurant.funds < purchaseCost;
+          const canInvest = owned ? Boolean(quote?.affordable) : !purchaseDisabled;
+          const balanceAfterInvestment = canInvest
+            ? getBalanceAfterInvestment(funds, owned ? quote.cost : purchaseCost, dailyPayroll)
+            : null;
           const disabled = owned ? !quote?.affordable : purchaseDisabled;
           const shortfall = getCashShortfall(quote, state.restaurant.funds);
           const shortfallId = shortfall ? `${shortfallHelpId}-equipment-${index}` : undefined;
@@ -240,6 +280,7 @@ export default function UpgradePanel({ onStartPlacement = () => {} }) {
                   {shortfall}
                 </p>
               )}
+              {canInvest && <InvestmentBalance balance={balanceAfterInvestment} />}
               {!owned && (
                 <p style={{ ...TYPOGRAPHY.secondary, color: '#888', margin: '4px 0' }}>
                   Place the station to purchase. Charged only after valid placement; cancelling costs nothing.

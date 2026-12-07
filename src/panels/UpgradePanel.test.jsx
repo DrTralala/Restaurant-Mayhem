@@ -420,7 +420,7 @@ describe('UpgradePanel expansion preview', () => {
     expect(screen.getByText('Floor: 43 × 31 → 52 × 37 grid tiles.')).toBeVisible();
     expect(screen.getByText('Adds 1 empty kitchen station at no extra cost. Equipment is purchased separately.')).toBeVisible();
     expect(screen.getByText('Station placement is checked on purchase. If no valid space is available, nothing is charged.')).toBeVisible();
-    expect(screen.getByText('Funds after purchase: $0.')).toBeVisible();
+    expect(screen.getByText('Balance after this choice and next payroll: $0.')).toBeVisible();
 
     const button = screen.getByRole('button', { name: 'Expand ($1000)' });
     expect(button).toBeEnabled();
@@ -443,7 +443,7 @@ describe('UpgradePanel expansion preview', () => {
     expect(screen.getByText(`Floor: ${floorCopy} grid tiles.`)).toBeVisible();
     expect(screen.getByText('Adds 1 empty kitchen station at no extra cost. Equipment is purchased separately.')).toBeVisible();
     expect(screen.getByText('Station placement is checked on purchase. If no valid space is available, nothing is charged.')).toBeVisible();
-    expect(screen.getByText('Funds after purchase: $0.')).toBeVisible();
+    expect(screen.getByText('Balance after this choice and next payroll: $0.')).toBeVisible();
     expect(screen.getByRole('button', { name: `Expand ($${cost})` })).toBeEnabled();
   });
 
@@ -475,7 +475,7 @@ describe('UpgradePanel expansion preview', () => {
     render(<UpgradePanel />);
 
     expect(screen.getByText('Needs $1000 in available funds.')).toBeVisible();
-    expect(screen.queryByText(/Funds after purchase/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Balance after this choice and next payroll/)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Expand ($1000)' })).toBeDisabled();
   });
 
@@ -490,7 +490,7 @@ describe('UpgradePanel expansion preview', () => {
     render(<UpgradePanel />);
 
     expect(screen.getByText('Funds unavailable.')).toBeVisible();
-    expect(screen.queryByText(/Funds after purchase|Needs \$/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Balance after this choice and next payroll|Needs \$/)).not.toBeInTheDocument();
     expect(screen.queryByText(/NaN|undefined/)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Expand ($1000)' })).toBeDisabled();
   });
@@ -502,7 +502,7 @@ describe('UpgradePanel expansion preview', () => {
     render(<UpgradePanel />);
 
     expect(screen.getByText('Floor: 52 × 37 → 61 × 43 grid tiles.')).toBeVisible();
-    expect(screen.getByText('Funds after purchase: $50.5.')).toBeVisible();
+    expect(screen.getByText('Balance after this choice and next payroll: $50.50.')).toBeVisible();
   });
 
   it('shows the maximum state with a disabled Max button and no next-purchase terms', () => {
@@ -555,7 +555,7 @@ describe('UpgradePanel expansion preview', () => {
     useGameState.mockReturnValue(expansionState(1, 1000));
     rerender(<UpgradePanel />);
 
-    expect(screen.getByText('Funds after purchase: $0.')).toBeVisible();
+    expect(screen.getByText('Balance after this choice and next payroll: $0.')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Expand ($1000)' })).toBeEnabled();
   });
 });
@@ -942,6 +942,64 @@ describe('UpgradePanel cash shortfalls', () => {
     const card = screen.getByText('Oven').closest('div');
     expect(within(card).getByRole('button', { name: 'Buy ($500)' })).toBeDisabled();
     expect(within(card).queryByText(/Needs \$|Funds unavailable|\$0 more/)).not.toBeInTheDocument();
+  });
+});
+
+describe('UpgradePanel investment cash projections', () => {
+  const panelState = ({ upgrades = [], equipment = [], funds, expansionLevel = 1, staff = [] }) => ({
+    upgrades,
+    restaurant: { funds, expansionLevel, dailyRevenue: 5000 },
+    serviceTables: [],
+    equipment,
+    staff,
+  });
+
+  it('shows balances after affordable global, equipment and expansion choices and next payroll', () => {
+    useGameState.mockReturnValue(panelState({
+      funds: 1000,
+      staff: [{ id: 's1', salary: 650 }],
+      upgrades: [{ id: 'u3', name: 'Faster Oven', level: 0, costs: [400] }],
+      equipment: [
+        { id: 'eq1', name: 'Toaster', owned: false, level: 1, purchaseCost: 200, upgradeCosts: [100] },
+        { id: 'eq2', name: 'Oven', owned: true, level: 1, purchaseCost: 500, upgradeCosts: [100] },
+      ],
+    }));
+    useDispatch.mockReturnValue(vi.fn());
+
+    render(<UpgradePanel />);
+
+    const globalCard = screen.getByText('Faster Oven').closest('div');
+    expect(within(globalCard).getByText('Balance after this choice and next payroll: $-50.')).toBeVisible();
+    expect(within(globalCard).getByText('This choice would leave funds short of the next payroll.')).toBeVisible();
+    expect(within(globalCard).getByRole('button', { name: 'Buy' })).toBeEnabled();
+
+    const purchaseCard = screen.getByText('Toaster').closest('div');
+    expect(within(purchaseCard).getByText('Balance after this choice and next payroll: $150.')).toBeVisible();
+    expect(within(purchaseCard).getByRole('button', { name: 'Buy ($200)' })).toBeEnabled();
+
+    const upgradeCard = screen.getByText('Oven').closest('div');
+    expect(within(upgradeCard).getByText('Balance after this choice and next payroll: $250.')).toBeVisible();
+    expect(within(upgradeCard).getByRole('button', { name: 'Upgrade ($100)' })).toBeEnabled();
+
+    const expansionCard = screen.getByText('Expand floor').parentElement;
+    expect(within(expansionCard).getByText('Balance after this choice and next payroll: $-650.')).toBeVisible();
+    expect(within(expansionCard).getByRole('button', { name: 'Expand ($1000)' })).toBeEnabled();
+  });
+
+  it('keeps an affordable choice enabled when its post-payroll balance is exactly zero', () => {
+    useGameState.mockReturnValue(panelState({
+      funds: 1050,
+      staff: [{ id: 's1', salary: 650 }],
+      upgrades: [{ id: 'u3', name: 'Faster Oven', level: 0, costs: [400] }],
+    }));
+    useDispatch.mockReturnValue(vi.fn());
+
+    render(<UpgradePanel />);
+
+    const card = screen.getByText('Faster Oven').closest('div');
+    expect(within(card).getByText('Balance after this choice and next payroll: $0.')).toBeVisible();
+    expect(within(card).queryByText('This choice would leave funds short of the next payroll.')).not.toBeInTheDocument();
+    expect(within(card).getByRole('button', { name: 'Buy' })).toBeEnabled();
   });
 });
 
