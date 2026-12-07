@@ -635,4 +635,76 @@ describe('CookbookPanel', () => {
     expect(screen.queryAllByRole('article')).toHaveLength(0);
     expect(dispatch).not.toHaveBeenCalled();
   });
+
+  it('shows owned off-menu recipes with unavailable equipment and intersects equipment filtering', () => {
+    state = { ...state, dishes: [], equipment: state.equipment.map(item =>
+      item.id === 'eq1' ? { ...item, owned: false } : item) };
+    render(<CookbookPanel onClose={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Owned off-menu' }));
+    expect(screen.getAllByRole('article').map(article => article.getAttribute('aria-label')))
+      .toEqual(['Toasted Bread recipe']);
+    const toast = within(screen.getByRole('article', { name: 'Toasted Bread recipe' }));
+    expect(toast.getByText('Owned')).toBeInTheDocument();
+    expect(toast.getByText(/Equipment needed:/))
+      .toHaveTextContent('Equipment needed: Own Toaster before adding this owned recipe to the menu.');
+    expect(toast.getByRole('button', { name: 'Add Toasted Bread to menu' })).toBeDisabled();
+
+    const equipment = screen.getByRole('combobox', { name: 'Recipe equipment' });
+    fireEvent.change(equipment, { target: { value: 'eq1' } });
+    expect(screen.getByRole('article', { name: 'Toasted Bread recipe' })).toBeInTheDocument();
+    fireEvent.change(equipment, { target: { value: 'eq2' } });
+    expect(screen.queryAllByRole('article')).toHaveLength(0);
+    expect(screen.getByText('No owned off-menu Oven recipes.')).toBeInTheDocument();
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  it('removes an owned recipe from Owned off-menu after re-adding it to the menu', () => {
+    const start = { ...initial(), dishes: [] };
+    const actions = [];
+    useGameState.mockImplementation(() => statefulHarness.current.state);
+    useDispatch.mockImplementation(() => statefulHarness.current.dispatch);
+    render(<StatefulCookbookPanel initial={start} actions={actions} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Owned off-menu' }));
+    const toast = within(screen.getByRole('article', { name: 'Toasted Bread recipe' }));
+    const add = toast.getByRole('button', { name: 'Add Toasted Bread to menu' });
+    expect(add).toBeEnabled();
+    fireEvent.click(add);
+
+    expect(statefulHarness.current.state.dishes).toHaveLength(1);
+    expect(statefulHarness.current.state.dishes[0].cookbookId).toBe('toast');
+    expect(actions).toEqual([{ type: 'ADD_COOKBOOK_DISH', cookbookId: 'toast' }]);
+    expect(screen.queryByRole('article', { name: 'Toasted Bread recipe' })).not.toBeInTheDocument();
+    expect(screen.getByText('No owned off-menu recipes.')).toBeInTheDocument();
+  });
+
+  it('keeps the Owned off-menu filter browsable in read-only mode', () => {
+    state = { ...state, dishes: [] };
+    render(<CookbookPanel onClose={vi.fn()} readOnly />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Owned off-menu' }));
+    const toast = within(screen.getByRole('article', { name: 'Toasted Bread recipe' }));
+    const add = toast.getByRole('button', { name: 'Add Toasted Bread to menu' });
+    expect(add).toBeDisabled();
+    fireEvent.click(add);
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  it('pins a pending signature confirmation excluded by the Owned off-menu filter', () => {
+    state = paidToast(state, 15);
+    render(<CookbookPanel onClose={vi.fn()} />);
+    const toast = within(screen.getByRole('article', { name: 'Toasted Bread recipe' }));
+    fireEvent.click(toast.getByRole('button', { name: 'Choose Quick Service' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Owned off-menu' }));
+
+    expect(screen.getAllByRole('article')).toHaveLength(1);
+    expect(screen.getByText('Shown while its signature choice is open.')).toBeInTheDocument();
+    expect(toast.getByRole('button', { name: 'Confirm Quick Service' })).toBeEnabled();
+    fireEvent.click(toast.getByRole('button', { name: 'Cancel' }));
+
+    expect(screen.queryByRole('article', { name: 'Toasted Bread recipe' })).not.toBeInTheDocument();
+    expect(screen.getByText('No owned off-menu recipes.')).toBeInTheDocument();
+    expect(dispatch).not.toHaveBeenCalled();
+  });
 });

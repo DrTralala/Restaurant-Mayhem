@@ -36,7 +36,9 @@ export default function CookbookPanel({ onClose, readOnly = false }) {
   const readyIds = new Set(readyEntries.map(({ recipe }) => recipe.id));
   const filteredEntries = filter === 'ready'
     ? equipmentEntries.filter(({ recipe }) => readyIds.has(recipe.id))
-    : equipmentEntries;
+    : filter === 'owned-off-menu'
+      ? equipmentEntries.filter(({ status }) => status.owned && !status.activeDishId)
+      : equipmentEntries;
   const pinnedId = confirmation && !filteredEntries.some(({ recipe }) => recipe.id === confirmation.cookbookId)
     ? confirmation.cookbookId : null;
   const visibleIds = new Set(filteredEntries.map(({ recipe }) => recipe.id));
@@ -55,6 +57,7 @@ export default function CookbookPanel({ onClose, readOnly = false }) {
       <div role="group" aria-label="Cookbook view" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', margin: '8px 0' }}>
         <button style={buttonStyle} aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>All</button>
         <button style={buttonStyle} aria-pressed={filter === 'ready'} onClick={() => setFilter('ready')}>Ready actions</button>
+        <button style={buttonStyle} aria-pressed={filter === 'owned-off-menu'} onClick={() => setFilter('owned-off-menu')}>Owned off-menu</button>
         <select aria-label="Recipe equipment" value={equipmentFilter} onChange={event => setEquipmentFilter(event.target.value)} style={buttonStyle}>
           <option value="all">All equipment</option>
           {cookbookEquipmentIds.map(equipmentId => <option key={equipmentId} value={equipmentId}>{equipmentName(equipmentId)}</option>)}
@@ -63,7 +66,9 @@ export default function CookbookPanel({ onClose, readOnly = false }) {
       </div>
       {filteredEntries.length === 0 && <p style={detailStyle}>{filter === 'ready'
         ? equipmentFilter === 'all' ? 'No recipes have ready actions.' : `No ${equipmentName(equipmentFilter)} recipes have ready actions.`
-        : `No ${equipmentName(equipmentFilter)} recipes found.`}</p>}
+        : filter === 'owned-off-menu'
+          ? equipmentFilter === 'all' ? 'No owned off-menu recipes.' : `No owned off-menu ${equipmentName(equipmentFilter)} recipes.`
+          : `No ${equipmentName(equipmentFilter)} recipes found.`}</p>}
 
       {visibleEntries.map(({ recipe, status }) => {
         const settings = viewState.cookbook.entries[recipe.id].menuSettings;
