@@ -8,6 +8,7 @@ import { MENU_QUALITY_COST } from '../data/menuPricing';
 import { getDishPricing } from '../simulation/dishPricing';
 import {
   FEATURED_DISH_WEIGHT_MULTIPLIER,
+  getExpectedDrinkPreparationMinutesPer100,
   getMenuAnalysis,
   getMenuItemSalesThreshold,
   isMenuItemSalesThresholdReached,
@@ -185,6 +186,11 @@ export default function MenuPanel({ readOnly = false }) {
 
   const analysis = getMenuAnalysis(state);
   const { affordability, demand, hasAvailableMenu: hasWalkInMenu } = analysis;
+  const availableDrinks = [...new Set(unlockedDrinkIds)]
+    .map(id => getResolvedDrink(state, id)).filter(Boolean);
+  const drinkPrepMinutesPer100 = getExpectedDrinkPreparationMinutesPer100(
+    availableDrinks, analysis.demandProbabilities.drinks,
+  );
   const cookMinutesByEquipment = new Map();
   const counts = getDishOutstandingCounts(state);
   const menuDishes = state.dishes.map(rawDish => {
@@ -355,6 +361,20 @@ export default function MenuPanel({ readOnly = false }) {
           Uses unrounded accepted walk-in dish probabilities and resolved base cook seconds.
           Drink-only orders add zero dish cook work. This is an estimate, not actual waits or
           guaranteed sales; cooking speed and booked contract work are excluded.
+        </p>
+      </section>
+
+      <section aria-label="Estimated base drink prep minutes per 100 parties">
+        <h4 style={TYPOGRAPHY.subheading}>Estimated base drink prep minutes per 100 parties</h4>
+        <p>{drinkPrepMinutesPer100 === 0
+          ? 'No drink prep work: 0.0 minutes'
+          : `Total: ${drinkPrepMinutesPer100.toFixed(1)} minutes`}</p>
+        <p style={TYPOGRAPHY.secondary}>
+          Treats each modelled guest/order selection as one party. Uses unrounded accepted
+          probabilities for eligible new walk-in drink orders
+          (including combined dish-and-drink orders) and canonical base prep seconds. This is
+          expected prep work per 100 hypothetical walk-in parties, not an actual wait; staffing
+          and booked contract work are excluded.
         </p>
       </section>
 

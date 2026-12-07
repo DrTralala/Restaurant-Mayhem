@@ -7,6 +7,7 @@ import { createInitialState } from '../state/initialState';
 import { getResolvedDish, normaliseCookbookState,
   applyCookbookPaidVisit, reconcileCookbookDiscoveries } from '../simulation/cookbook';
 import { getCookbookRecipe } from '../data/cookbook';
+import { getResolvedDrink } from '../data/drinks';
 import { estimateMenuDemand, getMenuAnalysis } from '../simulation/menuEconomy';
 import { withOwnedAuthoredDishes } from '../simulation/menuTestFixtures';
 import * as menuEconomy from '../simulation/menuEconomy';
@@ -2501,6 +2502,62 @@ describe('MenuPanel estimated base cook work', () => {
     });
     expect(region).toHaveTextContent('No dish cook work: 0.0 minutes');
     expect(region).not.toHaveTextContent('Water:');
+  });
+});
+
+describe('MenuPanel estimated base drink prep work', () => {
+  it('reports zero work when the unlocked drink is ineligible for walk-in orders', () => {
+    const initial = createInitialState();
+    const state = {
+      ...initial,
+      dishes: [],
+      unlockedDrinkIds: ['water'],
+      restaurant: { ...initial.restaurant, suspendedDrinkIds: ['water'] },
+    };
+    useGameState.mockReturnValue(state);
+    useDispatch.mockReturnValue(vi.fn());
+    render(<MenuPanel />);
+
+    const region = screen.getByRole('region', {
+      name: 'Estimated base drink prep minutes per 100 parties',
+    });
+    expect(region).toHaveTextContent('No drink prep work: 0.0 minutes');
+    expect(region).toHaveTextContent('per 100 hypothetical walk-in parties');
+    expect(region).toHaveTextContent('not an actual wait');
+  });
+
+  it('uses unrounded eligible drink probabilities and canonical prep seconds for drink and combined orders', () => {
+    const initial = createInitialState();
+    const state = {
+      ...initial,
+      unlockedDrinkIds: ['water', 'iced-tea', 'premium-lemonade'],
+      drinkOverrides: {
+        water: { price: 8, quality: 3, prepTime: 1 },
+        'iced-tea': { price: 4, quality: 2, prepTime: 1 },
+        'premium-lemonade': { price: 9, quality: 2, prepTime: 1 },
+      },
+    };
+    const analysis = getMenuAnalysis(state);
+    const drinks = [...new Set(state.unlockedDrinkIds)]
+      .map(id => getResolvedDrink(state, id)).filter(Boolean);
+    const expectedMinutes = drinks.reduce((total, drink) => total
+      + (analysis.demandProbabilities.drinks.get(drink.id) ?? 0) * drink.prepTime, 0) * 100 / 60;
+    const roundedProbabilityMinutes = drinks.reduce((total, drink) => total
+      + ((analysis.demand.drinks.get(drink.id) ?? 0) / 100) * drink.prepTime, 0) * 100 / 60;
+    useGameState.mockReturnValue(state);
+    useDispatch.mockReturnValue(vi.fn());
+    render(<MenuPanel />);
+
+    const region = screen.getByRole('region', {
+      name: 'Estimated base drink prep minutes per 100 parties',
+    });
+    expect(expectedMinutes).toBeGreaterThan(0);
+    expect(expectedMinutes.toFixed(1)).not.toBe(roundedProbabilityMinutes.toFixed(1));
+    expect(region).toHaveTextContent(`Total: ${expectedMinutes.toFixed(1)} minutes`);
+    expect(region).toHaveTextContent('each modelled guest/order selection as one party');
+    expect(region).toHaveTextContent('including combined dish-and-drink orders');
+    expect(region).toHaveTextContent('canonical base prep seconds');
+    expect(region).toHaveTextContent('not an actual wait');
   });
 });
 
