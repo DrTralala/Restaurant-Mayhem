@@ -169,6 +169,8 @@ describe('cookbook catalogue save-version boundary', () => {
     raw.version = 14;
     delete raw.cookbook.entries['coffee-jelly'];
     delete raw.cookbook.entries.affogato;
+    delete raw.cookbook.entries['cucumber-soup'];
+    expect(Object.keys(raw.cookbook.entries)).toHaveLength(11);
     const serialized = JSON.stringify(raw);
     localStorage.setItem('restaurant-sim-save', serialized);
     vi.spyOn(console, 'warn').mockImplementation(() => {});
