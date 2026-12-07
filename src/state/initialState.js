@@ -10,6 +10,7 @@ import { SAVE_VERSION } from './saveVersion';
 import { createCookbookState } from '../simulation/cookbook';
 import { createServiceContractsState } from '../simulation/serviceContracts';
 import { createCareerRun } from '../simulation/careerRun';
+import { EMPTY_PARTY_COUNTS } from '../simulation/dailyPartyCounts';
 
 export function createInitialState() {
   const state = {
@@ -160,6 +161,7 @@ export function createInitialState() {
     pendingPartyReviews: [],
     partyReviewHistory: [],
     dailyHistory: [],
+    dailyPartyCounts: EMPTY_PARTY_COUNTS,
     notifications: [],
     speed: 1,
     paused: false,

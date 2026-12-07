@@ -3,6 +3,7 @@ import { GameProvider, useDispatch, useGameGeneration, useGameState } from './st
 import SimulationRuntime, { useRuntimeFault } from './state/SimulationRuntime';
 import RestaurantCanvas from './canvas/RestaurantCanvas';
 import StatsBar from './components/StatsBar';
+import OpeningWeekRecap from './components/OpeningWeekRecap';
 import BookIcon from './components/BookIcon';
 import MenuIcon from './components/MenuIcon';
 import SettingsMenu from './components/SettingsMenu';
@@ -99,6 +100,7 @@ function AppSession() {
   return (
     <div className="app">
       <StatsBar onOpenCareer={() => openManagement('career')} />
+      <OpeningWeekRecap careerRun={state.careerRun} dailyHistory={state.dailyHistory} />
       <div style={{ flex: 1, position: 'relative', overflow: 'hidden', transform: 'translateZ(0)' }}>
         <div inert={decisionPending ? '' : undefined}
           style={{ position: 'absolute', inset: 0, pointerEvents: decisionPending ? 'none' : 'auto' }}>

@@ -1,3 +1,5 @@
+import { EMPTY_PARTY_COUNTS } from './dailyPartyCounts';
+
 const SECONDS_PER_DAY = 86400;
 const HOURS_PER_DAY = 24;
 
@@ -38,7 +40,9 @@ export function advanceClock(state, dt) {
     const revenue = offset === 0 ? dailyRevenue : 0;
     const profit = revenue - payroll;
     funds -= payroll;
-    dailyHistory.push({ day, revenue, payroll, profit });
+    const partyCounts = state.careerRun?.scenarioId === 'opening-week' && state.careerRun.status === 'active'
+      ? (offset === 0 ? state.dailyPartyCounts : EMPTY_PARTY_COUNTS) : null;
+    dailyHistory.push({ day, revenue, payroll, profit, ...partyCounts });
     notifications.push({
       id: `daily-summary-${day}-${state.restaurant.gameTime}-${offset}`,
       message: `Day ${day}: Revenue $${revenue.toFixed(2)}, payroll $${payroll.toFixed(2)}, profit $${profit.toFixed(2)}`,
@@ -61,6 +65,7 @@ export function advanceClock(state, dt) {
     ...(crossedMidnights > 0
       ? {
           menuSales: { day: newDay, dishes: [], drinks: [] },
+          dailyPartyCounts: EMPTY_PARTY_COUNTS,
           menuRefusals: { day: newDay, dishes: [] },
         }
       : {}),

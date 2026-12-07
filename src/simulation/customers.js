@@ -1,4 +1,5 @@
 import { getRushHourMultiplier, isRestaurantOpen } from './clock';
+import { addDailyPartyCounts } from './dailyPartyCounts';
 import { getDiningTableCentre } from '../data/diningGeometry';
 import { drawWalkInArchetype } from '../data/customerArchetypes';
 import { advanceCharacterMovementBatch, getCharacterMovementStatus } from './movement';
@@ -297,7 +298,7 @@ export function admitScheduledServiceParty(state, booking) {
     serviceContractId: booking.instanceId, serviceContractGuestId: member.serviceContractGuestId,
     serviceContractArrivalAt: booking.arrivalAt,
   }));
-  return { state: { ...state, queue: [...queue, {
+  return { state: { ...state, dailyPartyCounts: addDailyPartyCounts(state.dailyPartyCounts, 1, 0), queue: [...queue, {
     partyId: booking.partyId, serviceContractId: booking.instanceId, members,
   }] }, admitted: true, reason: null };
 }
@@ -339,6 +340,7 @@ export function spawnCustomers(state, dt = 1) {
   return {
     ...state,
     queue: [...queue, { partyId, members: newCustomers }],
+    dailyPartyCounts: addDailyPartyCounts(state.dailyPartyCounts, 1, 0),
   };
 }
 
@@ -997,6 +999,7 @@ export function prepareCustomersForMovement(state, gameDt) {
       : state.restaurant,
     customers: updatedCustomers,
     queue: updatedQueue,
+    dailyPartyCounts: addDailyPartyCounts(state.dailyPartyCounts, 0, restaurantOpen ? abandoningParties.size : queue.length),
     queueDepartures,
     queueSlots,
     tables: state.tables || [],

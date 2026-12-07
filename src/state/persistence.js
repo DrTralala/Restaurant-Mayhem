@@ -5,6 +5,7 @@ import { getEquipmentLevelMultipliers } from '../data/equipment';
 import { normaliseMilestones } from '../data/milestones';
 import { getPlaceableDimensions } from '../data/placeables';
 import { DEFAULT_OPERATING_HOURS, normaliseOperatingHour } from '../simulation/clock';
+import { hasDailyPartyCounts } from '../simulation/dailyPartyCounts';
 import { normaliseConsumptionState } from '../simulation/consumption';
 import { isCheckoutState, requeueCheckoutCustomer } from '../simulation/checkout';
 import { normaliseCustomerQueue, normaliseQueueDepartures, normaliseQueueSlots, reconcileQueueSlots } from '../simulation/customerQueue';
@@ -466,6 +467,9 @@ export function hydrateState(saved, fresh) {
   const hydrated = {
     ...freshWithoutStaffSlots,
     ...savedWithoutStaffSlots,
+    dailyPartyCounts: hasDailyPartyCounts(saved.dailyPartyCounts)
+      ? { arrivals: saved.dailyPartyCounts.arrivals, walkAways: saved.dailyPartyCounts.walkAways }
+      : null,
     restaurant: {
       ...fresh.restaurant,
       ...(saved.restaurant || {}),

@@ -22,6 +22,18 @@ beforeEach(() => {
   localStorage.clear();
 });
 
+it('restores tracked traffic but never invents counts for a partially tracked legacy day', () => {
+  const fresh = createInitialState();
+  const counts = { arrivals: 5, walkAways: 2 };
+  saveState({ ...fresh, dailyPartyCounts: counts });
+  expect(loadState(fresh).dailyPartyCounts).toEqual(counts);
+  const { dailyPartyCounts, ...legacy } = fresh;
+  for (const saved of [legacy, { ...legacy, dailyPartyCounts: { arrivals: 0 } },
+    { ...legacy, dailyPartyCounts: { arrivals: 1, walkAways: -1 } }]) {
+    expect(hydrateState(saved, fresh).dailyPartyCounts).toBeNull();
+  }
+});
+
 it('normalises legacy two-seat tables regardless of ID without changing their other properties', () => {
   const fresh = createInitialState();
   const saved = {

@@ -6,6 +6,18 @@ import {
 } from './clock';
 
 describe('advanceClock', () => {
+  it('settles Opening Week traffic once and records a fully tracked empty day', () => {
+    const state = { careerRun: { scenarioId: 'opening-week', status: 'active' },
+      restaurant: { day: 1, gameTime: 86399, funds: 100, dailyRevenue: 12 }, staff: [{ salary: 3 }],
+      dailyPartyCounts: { arrivals: 4, walkAways: 1 } };
+    const result = advanceClock(state, 86401);
+    expect(result.dailyHistory).toEqual([
+      { day: 1, arrivals: 4, walkAways: 1, revenue: 12, payroll: 3, profit: 9 },
+      { day: 2, arrivals: 0, walkAways: 0, revenue: 0, payroll: 3, profit: -3 },
+    ]);
+    expect(result.dailyPartyCounts).toEqual({ arrivals: 0, walkAways: 0 });
+    expect(advanceClock(result, 1).dailyHistory).toBe(result.dailyHistory);
+  });
   it('reuses history and notification arrays when no midnight is crossed', () => {
     const dailyHistory = [{ day: 1, revenue: 10, payroll: 4, profit: 6 }];
     const notifications = [{ id: 'prior', message: 'Existing notification' }];

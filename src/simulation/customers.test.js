@@ -14,7 +14,7 @@ import { UPGRADES } from '../data/upgrades';
 import { createInitialState } from '../state/initialState';
 import { hydrateState, loadState, saveState } from '../state/persistence';
 import { getBaseArrivalRate } from './balance';
-import { getRushHourMultiplier } from './clock';
+import { advanceClock, getRushHourMultiplier } from './clock';
 
 const baseState = {
   restaurant: { reputation: 3.0, gameTime: 12 * 3600, openHour: 10, closeHour: 22, totalServed: 0 },
@@ -32,6 +32,39 @@ const baseState = {
 
 describe('spawnCustomers', () => {
   afterEach(() => vi.restoreAllMocks());
+
+  it('counts an admitted walk-in once and excludes paused arrivals', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    const arrived = spawnCustomers({ ...baseState, dailyPartyCounts: createInitialState().dailyPartyCounts }, 60);
+    expect(arrived.dailyPartyCounts).toEqual({ arrivals: 1, walkAways: 0 });
+    expect(spawnCustomers({ ...arrived, restaurant: { ...arrived.restaurant, walkInsPaused: true } }, 60)
+      .dailyPartyCounts).toEqual(arrived.dailyPartyCounts);
+  });
+
+  it('attributes an overnight party to its arrival day and its later walk-away day', () => {
+    const fresh = createInitialState();
+    const start = { ...fresh, restaurant: { ...fresh.restaurant, gameTime: 86399 },
+      careerRun: { scenarioId: 'opening-week', status: 'active' } };
+    const { state } = admitScheduledServiceParty(start, { partyId: 'late', members: [{ id: 'guest' }] });
+    const midnight = advanceClock(state, 1);
+    const gone = prepareCustomersForMovement(midnight, 10000);
+    const second = advanceClock(gone, 86400);
+    expect(second.dailyHistory).toMatchObject([
+      { day: 1, arrivals: 1, walkAways: 0 }, { day: 2, arrivals: 0, walkAways: 1 },
+    ]);
+  });
+
+  it.each(['closed', 'abandoned'])('counts a scheduled party leaving (%s) once, not once per member or exit tick', reason => {
+    const booking = { partyId: 'party', partyType: 'couple', members: [{ id: 'one' }, { id: 'two' }] };
+    const { state } = admitScheduledServiceParty({ ...baseState, tables: [], dailyPartyCounts: { arrivals: 0, walkAways: 0 } }, booking);
+    expect(state.dailyPartyCounts).toEqual({ arrivals: 1, walkAways: 0 });
+    expect(admitScheduledServiceParty(state, booking).state.dailyPartyCounts).toEqual(state.dailyPartyCounts);
+    const left = prepareCustomersForMovement({ ...state, restaurant: { ...state.restaurant,
+      gameTime: (reason === 'closed' ? 23 : 12) * 3600 } }, 10000);
+    expect(left.queue).toHaveLength(0);
+    expect(left.dailyPartyCounts).toEqual({ arrivals: 1, walkAways: 1 });
+    expect(prepareCustomersForMovement(left, 1).dailyPartyCounts).toEqual(left.dailyPartyCounts);
+  });
 
   it('preserves the ordinary spawn, party, archetype, gender and budget RNG order', () => {
     const samples = [0, 0.6, 0.8, 0.1, 0.5, 0, 0.9, 0.95, 0.99];
