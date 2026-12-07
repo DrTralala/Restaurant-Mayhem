@@ -11,10 +11,12 @@ const detailStyle = { ...TYPOGRAPHY.secondary, margin: '4px 0' };
 const perkNames = { speed: 'Quick Service', appeal: 'House Favourite' };
 const equipmentName = id => EQUIPMENT.find(equipment => equipment.id === id)?.name || id;
 const cookbookEquipmentIds = [...new Set(COOKBOOK_RECIPES.map(recipe => recipe.requiredEquipmentId))];
+const formatShortfallAmount = amount => Number.isInteger(amount) ? `${amount}` : amount.toFixed(2);
 
 export default function CookbookPanel({ onClose, readOnly = false }) {
   const state = useGameState();
   const dispatch = useDispatch();
+  const funds = state.restaurant?.funds;
   const [confirmation, setConfirmation] = useState(null);
   const [filter, setFilter] = useState('all');
   const [equipmentFilter, setEquipmentFilter] = useState('all');
@@ -70,6 +72,11 @@ export default function CookbookPanel({ onClose, readOnly = false }) {
         const pendingPerk = confirmation?.cookbookId === recipe.id ? confirmation.perk : null;
         const previewPerk = pendingPerk || status.perk;
         const stats = effectiveStats(recipe, previewPerk);
+        const fundsValid = Number.isFinite(funds) && funds >= 0;
+        const costValid = Number.isFinite(status.purchaseCost) && status.purchaseCost >= 0;
+        const purchaseShortfall = fundsValid && costValid && funds < status.purchaseCost
+          ? `Need $${formatShortfallAmount(status.purchaseCost - funds)} more to buy this recipe.`
+          : 'Funds unavailable.';
         return (
           <article key={recipe.id} aria-label={`${displayName} recipe`} style={{ background: '#1a1a2e',
             border: '1px solid #0f3460', borderRadius: 8, padding: 12, marginTop: 12 }}>
@@ -101,7 +108,7 @@ export default function CookbookPanel({ onClose, readOnly = false }) {
                 : `Equipment needed: Own ${equipmentName(recipe.requiredEquipmentId)} before buying this recipe.`}
             </p>}
             {status.discovered && !status.owned && !status.canAfford
-              && <p style={detailStyle}>Need ${status.purchaseCost} to buy this recipe.</p>}
+              && <p style={detailStyle}>{purchaseShortfall}</p>}
             {status.discovered && !status.owned && (
               <button style={buttonStyle} disabled={blocked || !status.canBuy}
                 onClick={() => { if (!blocked && status.canBuy) dispatch({

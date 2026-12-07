@@ -142,13 +142,45 @@ describe('CookbookPanel', () => {
     render(<CookbookPanel onClose={vi.fn()} />);
 
     const cheese = within(screen.getByRole('article', { name: 'Cheese Toast recipe' }));
-    expect(cheese.getByText('Need $75 to buy this recipe.')).toBeInTheDocument();
+    expect(cheese.getByText(/One-time recipe purchase:/)).toHaveTextContent('One-time recipe purchase: $75');
+    expect(cheese.getByText('Need $1 more to buy this recipe.')).toBeInTheDocument();
     expect(cheese.getByRole('button', { name: 'Buy recipe — $75' })).toBeDisabled();
     expect(cheese.getByRole('button', { name: 'Add Cheese Toast to menu' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Ready actions' }));
     expect(screen.getByText('0 recipes have ready actions.')).toBeInTheDocument();
     expect(screen.queryByRole('article', { name: 'Cheese Toast recipe' })).not.toBeInTheDocument();
     expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  it('shows the fractional cash shortfall and removes it when the recipe becomes affordable', () => {
+    state = paidToast(state, 3);
+    state.restaurant.funds = 74.5;
+    const view = render(<CookbookPanel onClose={vi.fn()} />);
+    const cheese = () => within(screen.getByRole('article', { name: 'Cheese Toast recipe' }));
+
+    expect(cheese().getByText('Need $0.50 more to buy this recipe.')).toBeInTheDocument();
+    expect(cheese().getByText(/One-time recipe purchase:/)).toHaveTextContent('One-time recipe purchase: $75');
+    expect(cheese().getByRole('button', { name: 'Buy recipe — $75' })).toBeDisabled();
+
+    state.restaurant.funds = 75;
+    view.rerender(<CookbookPanel onClose={vi.fn()} />);
+    expect(cheese().queryByText('Need $0.50 more to buy this recipe.')).not.toBeInTheDocument();
+    expect(cheese().getByRole('button', { name: 'Buy recipe — $75' })).toBeEnabled();
+  });
+
+  it('uses an unavailable-funds fallback instead of a misleading shortfall for invalid balances', () => {
+    for (const funds of [undefined, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, -5]) {
+      state = paidToast(initial(), 3);
+      state.restaurant.funds = funds;
+      const { unmount } = render(<CookbookPanel onClose={vi.fn()} />);
+      const cheese = within(screen.getByRole('article', { name: 'Cheese Toast recipe' }));
+
+      expect(cheese.getByText('Funds unavailable.')).toBeInTheDocument();
+      expect(cheese.getByText(/One-time recipe purchase:/)).toHaveTextContent('One-time recipe purchase: $75');
+      expect(cheese.getByRole('button', { name: 'Buy recipe — $75' })).toBeDisabled();
+      expect(cheese.queryByText(/Need \$(?:NaN|Infinity|-Infinity)/)).not.toBeInTheDocument();
+      unmount();
+    }
   });
 
   it('enables purchase at the exact funds boundary and guards equipment loss', () => {
