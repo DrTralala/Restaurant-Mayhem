@@ -19,6 +19,7 @@ const descriptions = {
   'family-service': 'Two family groups looking for affordable meals.',
   'tasting-service': 'Individual visits from food-loving guests.',
   'party-rush': 'Twelve guests arrive in a paced ten-minute stream. Prepare for a busy queue.',
+  'mixed-booking': 'Two solo guests arrive together, followed by a family of four ten minutes later.',
 };
 const exampleSetups = {
   'office-lunch': { name: 'Office starter', cost: 0,
@@ -29,6 +30,8 @@ const exampleSetups = {
     description: 'Rearrange existing tables and chairs for solo service.' },
   'party-rush': { name: 'Party rush layout', cost: 300,
     description: 'Add four chairs and upgrade the toaster.' },
+  'mixed-booking': { name: 'Mixed layout', cost: 0,
+    description: 'Use the two existing four-chair tables as your reference.' },
 };
 const money = value => `$${Number.isInteger(value) ? value : value.toFixed(2)}`;
 const blockedLabels = {

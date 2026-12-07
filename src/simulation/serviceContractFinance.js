@@ -4,7 +4,7 @@ import { getServiceContractTemplate } from '../data/serviceContracts';
 const money = value => Math.round(value * 100) / 100;
 
 export function getServiceContractTerms(templateId, rulesVersion) {
-  if (![1, 2, 3, 4, 5, 6].includes(rulesVersion)) return null;
+  if (![1, 2, 3, 4, 5, 6, 7].includes(rulesVersion)) return null;
   const template = getServiceContractTemplate(templateId, rulesVersion);
   if (!template) return null;
   const deposit = rulesVersion >= 3 ? money(template.reward * 0.25) : 0;

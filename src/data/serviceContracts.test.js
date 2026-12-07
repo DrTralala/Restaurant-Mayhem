@@ -1,32 +1,50 @@
 import { describe, expect, it } from 'vitest';
 import { SERVICE_CONTRACTS, SERVICE_CONTRACT_PREP_SECONDS, SERVICE_CONTRACT_RESULT_LIMIT,
-  SERVICE_CONTRACT_RULES_VERSION, SERVICE_CONTRACTS_V6, getServiceContractTemplate } from './serviceContracts';
+  SERVICE_CONTRACT_RULES_VERSION, SERVICE_CONTRACTS_V6, SERVICE_CONTRACTS_V7,
+  getServiceContractTemplate } from './serviceContracts';
 import v6Evidence from './serviceContractsV6Evidence.json';
 
 describe('service contract catalogue', () => {
-  it('offers the evidence-selected v6 contracts without changing the frozen v5 terms', () => {
-    expect(SERVICE_CONTRACT_RULES_VERSION).toBe(6);
+  it('offers the v7 mixed booking without changing the evidence-selected v6 catalogue', () => {
+    expect(SERVICE_CONTRACT_RULES_VERSION).toBe(7);
     expect(SERVICE_CONTRACT_PREP_SECONDS).toBe(900);
     expect(SERVICE_CONTRACT_RESULT_LIMIT).toBe(10);
-    expect(SERVICE_CONTRACTS).toBe(SERVICE_CONTRACTS_V6);
+    expect(SERVICE_CONTRACTS).toBe(SERVICE_CONTRACTS_V7);
     expect(SERVICE_CONTRACTS_V6).toEqual(v6Evidence.selectedOffers.map(({ v6Offer }) => v6Offer));
+    expect(SERVICE_CONTRACTS_V7.slice(0, SERVICE_CONTRACTS_V6.length)).toEqual(SERVICE_CONTRACTS_V6);
+    const mixedBooking = {
+      id: 'mixed-booking', title: 'Mixed booking', guestLabel: 'Mixed guest',
+      profile: { archetype: 'regular', spendingTier: 'budget', spendingBudget: 18 },
+      parties: [
+        { partyType: 'solo', size: 1, arrivalOffset: 0 },
+        { partyType: 'solo', size: 1, arrivalOffset: 0 },
+        { partyType: 'family', size: 4, arrivalOffset: 600 },
+      ],
+      serviceDuration: 7500, target: 4, reward: 120, tier: 'standard',
+      preparationExpectations: [
+        'Mixed-layout reference with two four-chair tables: actions []; cost 0; starting funds 600; funds before acceptance 600.',
+      ],
+    };
+    expect(SERVICE_CONTRACTS_V7).toHaveLength(5);
+    expect(SERVICE_CONTRACTS_V7.at(-1)).toEqual(mixedBooking);
     const frozen = value => {
       expect(Object.isFrozen(value)).toBe(true);
       Object.values(value).filter(v => v && typeof v === 'object').forEach(frozen);
     };
-    frozen(SERVICE_CONTRACTS_V6);
-    expect(SERVICE_CONTRACTS_V6.map(({ id, tier }) => [id, tier])).toEqual([
+    frozen(SERVICE_CONTRACTS_V7);
+    expect(SERVICE_CONTRACTS_V7.map(({ id, tier }) => [id, tier])).toEqual([
       ['office-lunch', 'introductory'],
       ['family-service', 'standard'],
       ['tasting-service', 'advanced'],
       ['party-rush', 'expert'],
+      ['mixed-booking', 'standard'],
     ]);
-    for (const offer of SERVICE_CONTRACTS_V6) {
-      expect(getServiceContractTemplate(offer.id, 6)).toBe(offer);
-      expect(getServiceContractTemplate(offer.id, 5)).not.toBe(offer);
-      expect(getServiceContractTemplate(offer.id, 7)).toBe(null);
-      expect(getServiceContractTemplate(offer.id, '6')).toBe(null);
+    for (const offer of SERVICE_CONTRACTS_V7) {
+      expect(getServiceContractTemplate(offer.id, 7)).toBe(offer);
+      expect(getServiceContractTemplate(offer.id, '7')).toBe(null);
     }
+    expect(getServiceContractTemplate('mixed-booking', 6)).toBe(null);
+    expect(getServiceContractTemplate('mixed-booking', 5)).toBe(null);
     expect(getServiceContractTemplate('office-lunch')).toBe(SERVICE_CONTRACTS[0]);
     expect(getServiceContractTemplate('toString')).toBe(null);
   });
@@ -101,7 +119,7 @@ describe('service contract catalogue', () => {
       expect(getServiceContractTemplate(id, 3)).toEqual(getServiceContractTemplate(id, 2));
       expect(getServiceContractTemplate(id, 4)).toEqual({ ...getServiceContractTemplate(id, 3),
         serviceDuration: getServiceContractTemplate(id, 3).serviceDuration * 1.25 });
-      expect(getServiceContractTemplate(id, 7)).toBe(null);
+      expect(getServiceContractTemplate(id, 8)).toBe(null);
       expect(getServiceContractTemplate(id, '2')).toBe(null);
     }
     expect(getServiceContractTemplate('party-rush', 1)).toBe(null);
@@ -167,5 +185,26 @@ describe('service contract catalogue', () => {
     expect(v6Evidence.selectedOffers.map(({ templateId }) => templateId)).toEqual([
       'office-lunch', 'family-service', 'tasting-service', 'party-rush',
     ]);
+  });
+
+  it('keeps the mixed booking exclusive to v7 while retaining unchanged v6 terms for existing offers', () => {
+    expect(getServiceContractTemplate('mixed-booking', 7)).toMatchObject({
+      parties: [
+        { partyType: 'solo', size: 1, arrivalOffset: 0 },
+        { partyType: 'solo', size: 1, arrivalOffset: 0 },
+        { partyType: 'family', size: 4, arrivalOffset: 600 },
+      ],
+      serviceDuration: 7500, target: 4, reward: 120,
+    });
+    expect(getServiceContractTemplate('mixed-booking', 1)).toBe(null);
+    expect(getServiceContractTemplate('mixed-booking', 2)).toBe(null);
+    expect(getServiceContractTemplate('mixed-booking', 3)).toBe(null);
+    expect(getServiceContractTemplate('mixed-booking', 4)).toBe(null);
+    expect(getServiceContractTemplate('mixed-booking', 5)).toBe(null);
+    expect(getServiceContractTemplate('mixed-booking', 6)).toBe(null);
+    expect(getServiceContractTemplate('office-lunch', 7)).toEqual(getServiceContractTemplate('office-lunch', 6));
+    expect(getServiceContractTemplate('family-service', 7)).toEqual(getServiceContractTemplate('family-service', 6));
+    expect(getServiceContractTemplate('tasting-service', 7)).toEqual(getServiceContractTemplate('tasting-service', 6));
+    expect(getServiceContractTemplate('party-rush', 7)).toEqual(getServiceContractTemplate('party-rush', 6));
   });
 });

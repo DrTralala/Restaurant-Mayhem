@@ -74,6 +74,30 @@ describe('contract financial terms v6', () => {
   });
 });
 
+describe('contract financial terms v7', () => {
+  it('keeps prior-offer terms and applies the advertised Mixed booking liability', () => {
+    expect(finance.getServiceContractTerms('party-rush', 7)).toEqual(finance.getServiceContractTerms('party-rush', 6));
+    const terms = finance.getServiceContractTerms('mixed-booking', 7);
+    expect(terms).toEqual({ deposit: 30, balance: 90, compensation: 30, reputationPenalty: 0.25 });
+    expect(finance.getServiceContractSettlement({ templateId: 'mixed-booking', rulesVersion: 7,
+      serviceStartAt: 36900 }, 'succeeded', 44400)).toEqual({ bonusPaid: 120, cashDelta: 90,
+      depositPaid: 30, depositRefunded: 0, compensationPaid: 0, reputationPenalty: 0 });
+    expect(finance.getServiceContractSettlement({ templateId: 'mixed-booking', rulesVersion: 7,
+      serviceStartAt: 36900 }, 'failed', 44400)).toEqual({ bonusPaid: 0, cashDelta: -60,
+      depositPaid: 30, depositRefunded: 30, compensationPaid: 30, reputationPenalty: 0.25 });
+  });
+
+  it('retains the exact preparation-withdrawal boundary for a v7 booking', () => {
+    const instance = { templateId: 'mixed-booking', rulesVersion: 7, serviceStartAt: 36900 };
+    expect(finance.getServiceContractSettlement(instance, 'withdrawn', 36899.999))
+      .toMatchObject({ cashDelta: -30, depositPaid: 30, depositRefunded: 30,
+        compensationPaid: 0, reputationPenalty: 0 });
+    expect(finance.getServiceContractSettlement(instance, 'withdrawn', 36900))
+      .toMatchObject({ cashDelta: -60, depositPaid: 30, depositRefunded: 30,
+        compensationPaid: 30, reputationPenalty: 0.25 });
+  });
+});
+
 describe('contract financial revision validation', () => {
   it.each([1, 2])('preserves revision %s payments without deposits or penalties', rulesVersion => {
     expect(finance.getServiceContractTerms('office-lunch', rulesVersion))
@@ -82,7 +106,7 @@ describe('contract financial revision validation', () => {
     expect(finance.getServiceContractSettlement(active, 'succeeded')).toMatchObject({ cashDelta: 90, bonusPaid: 90 });
     expect(finance.getServiceContractSettlement(active, 'failed')).toMatchObject({ cashDelta: 0, reputationPenalty: 0 });
   });
-  it.each([undefined, null, '3', 0, 7])('does not guess financial revision %s', version => {
+  it.each([undefined, null, '3', 0, 8])('does not guess financial revision %s', version => {
     expect(finance.getServiceContractTerms('party-rush', version)).toBeNull();
     expect(() => finance.getServiceContractSettlement({ templateId: 'party-rush', rulesVersion: version }, 'failed')).toThrow();
   });

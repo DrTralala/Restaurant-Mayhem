@@ -356,7 +356,7 @@ describe('real service release harness', () => {
       expect(fixture.preparation.actions.every(entry => entry.applied)).toBe(true);
       expect(fixture.preparation.actions.some(entry => entry.action.type === 'MOVE_STAFF')).toBe(false);
       expect(fixture.state.restaurant.funds).toBe(600 - cost + deposit);
-      expect(fixture.state.serviceContracts.active).toMatchObject({ rulesVersion: 6, depositPaid: deposit });
+      expect(fixture.state.serviceContracts.active).toMatchObject({ rulesVersion: 7, depositPaid: deposit });
 
       const starter = starters.get(templateId);
       expect(fixture.state.staff.map(({ id, role, x, y, skill, morale }) => ({ id, role, x, y, skill, morale })))
@@ -532,7 +532,7 @@ describe('real service release harness', () => {
     ]);
     expect(actions[acceptanceIndex]).toMatchObject({ action: { type: 'ACCEPT_SERVICE_CONTRACT' }, applied: true,
       fundsBefore: recorded.fundsBeforeAcceptance, fundsAfter: recorded.fundsBeforeAcceptance + 30 });
-    expect(state.serviceContracts.active).toMatchObject({ rulesVersion: 6, depositPaid: 30 });
+    expect(state.serviceContracts.active).toMatchObject({ rulesVersion: 7, depositPaid: 30 });
     expect(state.restaurant.funds).toBe(recorded.fundsBeforeAcceptance + 30);
 
     const familyParty = state.serviceContracts.active.parties.find(party => party.size === 4);
@@ -644,7 +644,8 @@ describe('real service release harness', () => {
     expect(state.drinkOverrides.water.price).toBe(100);
     expect(state.staff.map(worker => worker.morale)).toEqual([100, 100, 100, 100, 100]);
     expect(state.tables.map(table => state.chairs.filter(chair => chair.tableId === table.id).length)).toEqual([4, 4, 4, 4]);
-    expect(state.serviceContracts.active).toMatchObject({ rulesVersion: 6, acceptedAt: 36000, deadlineAt: 44400, target: 4, reward: 120, depositPaid: 30 });
+    expect(state.serviceContracts.active).toMatchObject({ rulesVersion: 7, acceptedAt: 36000,
+      deadlineAt: 44400, target: 4, reward: 120, depositPaid: 30 });
     expect(state.serviceContracts.active.guests.every(guest => guest.status === 'scheduled')).toBe(true);
   });
   it('has repeatable independent random streams without changing production randomness', () => {
@@ -656,6 +657,22 @@ describe('real service release harness', () => {
     expect(a).not.toEqual(Array.from({ length: 20 }, other));
     expect(a.every(n => n >= 0 && n < 1)).toBe(true);
   });
+  it('earns the v7 Mixed booking reward through seeded real service on the starter setup', () => {
+    vi.spyOn(Math, 'random').mockImplementation(seededRandom(1));
+    const { state, report } = runRealService({ templateId: 'mixed-booking', seed: 1,
+      gameStep: 2, maxWallMs: 30000 });
+
+    expect(report).toMatchObject({ status: 'completed', templateId: 'mixed-booking', rulesVersion: 7,
+      strategy: 'starter', contractStatus: 'succeeded', target: 4, bonus: 120 });
+    expect(report.preparation).toMatchObject({ id: 'starter', cost: 0, startingFunds: 600, fundsBeforeAcceptance: 600 });
+    expect(report.preparation.actions.map(entry => entry.action.type)).toEqual(['SET_SPEED']);
+    expect(report.actions.map(entry => entry.action.type)).toEqual(['SET_SPEED', 'ACCEPT_SERVICE_CONTRACT']);
+    expect(report.fulfilled).toBeGreaterThanOrEqual(4);
+    expect(state.serviceContracts.results.at(-1).guestResults.filter(guest => guest.status === 'fulfilled_paid'))
+      .toHaveLength(report.fulfilled);
+    expect(state.serviceContracts.results.at(-1)).toMatchObject({ rulesVersion: 7, status: 'succeeded',
+      depositPaid: 30, bonusPaid: 120, compensationPaid: 0, reputationPenalty: 0 });
+  }, 40000);
   it('excludes the acceptance advance from ordinary service revenue', async () => {
     const { report } = await execute({ seed: 1, templateId: 'party-rush', duration: 0 });
     expect(report.ordinaryRevenue).toBe(0);

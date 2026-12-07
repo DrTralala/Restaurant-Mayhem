@@ -1,4 +1,4 @@
-export const SERVICE_CONTRACT_RULES_VERSION = 6;
+export const SERVICE_CONTRACT_RULES_VERSION = 7;
 export const SERVICE_CONTRACT_PREP_SECONDS = 900;
 export const SERVICE_CONTRACT_RESULT_LIMIT = 10;
 
@@ -104,13 +104,31 @@ export const SERVICE_CONTRACTS_V6 = Object.freeze(SERVICE_CONTRACTS_V5.map(templ
   });
 }));
 
-export const SERVICE_CONTRACTS = SERVICE_CONTRACTS_V6;
+// V7 adds a mixed party schedule without changing the previously accepted v1–v6 terms.
+export const SERVICE_CONTRACTS_V7 = Object.freeze([
+  ...SERVICE_CONTRACTS_V6,
+  freezeTemplate({ id: 'mixed-booking', title: 'Mixed booking', guestLabel: 'Mixed guest',
+    profile: { archetype: 'regular', spendingTier: 'budget', spendingBudget: 18 },
+    parties: [
+      { partyType: 'solo', size: 1, arrivalOffset: 0 },
+      { partyType: 'solo', size: 1, arrivalOffset: 0 },
+      { partyType: 'family', size: 4, arrivalOffset: 600 },
+    ],
+    serviceDuration: 7500, target: 4, reward: 120, tier: 'standard',
+    preparationExpectations: [
+      'Mixed-layout reference with two four-chair tables: actions []; cost 0; starting funds 600; funds before acceptance 600.',
+    ],
+  }),
+]);
+
+export const SERVICE_CONTRACTS = SERVICE_CONTRACTS_V7;
 
 export function getServiceContractTemplate(templateId, rulesVersion = SERVICE_CONTRACT_RULES_VERSION) {
   const catalogue = rulesVersion === 1 ? SERVICE_CONTRACTS_V1
     : rulesVersion === 2 ? SERVICE_CONTRACTS_V2 : rulesVersion === 3 ? SERVICE_CONTRACTS_V3
       : rulesVersion === 4 ? SERVICE_CONTRACTS_V4
         : rulesVersion === 5 ? SERVICE_CONTRACTS_V5
-          : rulesVersion === 6 ? SERVICE_CONTRACTS_V6 : null;
+          : rulesVersion === 6 ? SERVICE_CONTRACTS_V6
+            : rulesVersion === 7 ? SERVICE_CONTRACTS_V7 : null;
   return catalogue?.find(template => template.id === templateId) || null;
 }

@@ -142,14 +142,15 @@ describe('ServiceContractsPanel', () => {
 
   it('shows all exact offers and readiness information without dispatching on inspection', () => {
     const { unmount } = render(<ServiceContractsPanel />);
-    for (const title of ['Office lunch', 'Family service', 'Tasting service', 'Party rush']) {
+    for (const title of ['Office lunch', 'Family service', 'Tasting service', 'Party rush', 'Mixed booking']) {
       expect(screen.getByRole('heading', { name: title })).toBeInTheDocument();
     }
     expect(screen.getByText('6 guests · 2 paid meals needed')).toBeVisible();
     expect(screen.getByText('8 guests · 4 paid meals needed')).toBeVisible();
     expect(screen.getByText('4 guests · 2 paid meals needed')).toBeVisible();
     expect(screen.getByText('12 guests · 3 paid meals needed')).toBeVisible();
-    expect(screen.getAllByText(/15 game minutes to prepare/)).toHaveLength(4);
+    expect(screen.getByText('6 guests · 4 paid meals needed')).toBeVisible();
+    expect(screen.getAllByText(/15 game minutes to prepare/)).toHaveLength(5);
     expect(screen.getByText('$180 total reward · $45 deposit upfront')).toBeVisible();
     const partyOffer = screen.getByRole('region', { name: 'Party rush offer' });
     expect(partyOffer).toHaveTextContent(/Before service starts: repay only the \$45 deposit; no compensation or reputation penalty/);
@@ -164,9 +165,19 @@ describe('ServiceContractsPanel', () => {
     expect(within(card).getByText('Booked diners have 1.5× the usual patience for queue and food waits.')).toBeVisible();
     expect(within(card).getByText(/Day 1, 11:42 AM/)).toBeInTheDocument();
     expect(within(card).getByText(/87.5 game minutes of service/)).toBeInTheDocument();
-    expect(screen.getAllByText(/125 game minutes of service/)).toHaveLength(2);
+    expect(screen.getAllByText(/125 game minutes of service/)).toHaveLength(3);
     unmount();
     expect(dispatch).not.toHaveBeenCalled();
+  });
+  it('advertises the simultaneous solo arrivals, later family and exact failure liability', () => {
+    render(<ServiceContractsPanel />);
+    const card = screen.getByRole('region', { name: 'Mixed booking offer' });
+    expect(card).toHaveTextContent('Before service starts: repay only the $30 deposit; no compensation or reputation penalty.');
+    expect(card).toHaveTextContent('After service starts: repay $30 + $30 compensation = $60 deducted, plus −0.25 reputation');
+    fireEvent.click(within(card).getByText('Details'));
+    expect(within(card).getByText(/Arrival 1: solo, 1 guest · 0 game minutes after service starts/)).toBeVisible();
+    expect(within(card).getByText(/Arrival 2: solo, 1 guest · 0 game minutes after service starts/)).toBeVisible();
+    expect(within(card).getByText(/Arrival 3: family, 4 guests · 10 game minutes after service starts/)).toBeVisible();
   });
   it('shows named setup examples and costs separately from readiness and contract terms', () => {
     const examples = {
@@ -174,6 +185,7 @@ describe('ServiceContractsPanel', () => {
       'family-service': ['Family tables', '$0', 'Use two tables with four chairs each as your reference.'],
       'tasting-service': ['Tasting layout', '$0', 'Rearrange existing tables and chairs for solo service.'],
       'party-rush': ['Party rush layout', '$300', 'Add four chairs and upgrade the toaster.'],
+      'mixed-booking': ['Mixed layout', '$0', 'Use the two existing four-chair tables as your reference.'],
     };
     state = { ...state, staff: [] };
     const offers = selectServiceContractView(state).offers;
@@ -207,6 +219,7 @@ describe('ServiceContractsPanel', () => {
     ['family-service', 'Family service'],
     ['tasting-service', 'Tasting service'],
     ['party-rush', 'Party rush'],
+    ['mixed-booking', 'Mixed booking'],
   ])('accepts %s with a layout different from its example setup', (templateId, title) => {
     const initial = createInitialState();
     const originalTable = initial.tables.find(table => table.id === 't3');
@@ -241,7 +254,7 @@ describe('ServiceContractsPanel', () => {
     expect(state.chairs).toBe(layoutBeforeAcceptance.chairs);
     expect(state.equipment).toBe(layoutBeforeAcceptance.equipment);
   });
-  it('keeps v5 active contract metadata version-correct while current offers retain v6 metadata', () => {
+  it('keeps v5 active contract metadata version-correct while current offers retain v7 metadata', () => {
     const accepted = acceptServiceContract(state, { templateId: 'office-lunch' });
     const v5Template = getServiceContractTemplate('office-lunch', 5);
     const active = { ...accepted.serviceContracts.active, rulesVersion: 5,

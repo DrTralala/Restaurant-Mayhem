@@ -71,7 +71,7 @@ describe('offers and immutable acceptance', () => {
     const originalContracts = structuredClone(before.serviceContracts);
     const state = accept(before);
     const active = state.serviceContracts.active;
-    expect(active).toMatchObject({ instanceId: 'sc-1', templateId: 'office-lunch', rulesVersion: 6, depositPaid: 22.5,
+    expect(active).toMatchObject({ instanceId: 'sc-1', templateId: 'office-lunch', rulesVersion: 7, depositPaid: 22.5,
       acceptedDay: 1, acceptedAt: 36000, serviceStartAt: 36900, deadlineAt: 42150,
       phase: 'preparing', target: 2, reward: 90 });
     expect(active.parties).toEqual([0, 720, 1440].map((arrivalOffset, i) => ({
@@ -768,7 +768,7 @@ describe('strict save branch validation', () => {
   it.each([
     s => { s.version = 2; }, s => { s.nextInstanceSerial = 1; },
     s => { s.lastAcceptedDayByTemplate.fake = 1; }, s => { s.lastAcceptedDayByTemplate['office-lunch'] = 2; },
-    s => { s.active.templateId = 'fake'; }, s => { s.active.rulesVersion = 7; },
+    s => { s.active.templateId = 'fake'; }, s => { s.active.rulesVersion = 8; },
     s => { s.active.target = 1; }, s => { s.active.reward = 999; },
     s => { s.active.guests[0].patienceMultiplier = 3; },
     s => { s.active.deadlineAt++; }, s => { s.active.serviceStartAt++; },

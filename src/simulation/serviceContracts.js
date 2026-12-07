@@ -400,7 +400,7 @@ export function validateServiceContractsState(value, state) {
   function validateInstance(instance, isActive) {
     const hasRulesVersion = object(instance) && Object.hasOwn(instance, 'rulesVersion');
     const rulesVersion = isActive || hasRulesVersion ? instance?.rulesVersion : 1;
-    check([1, 2, 3, 4, 5, 6].includes(rulesVersion), 'rules version');
+    check([1, 2, 3, 4, 5, 6, 7].includes(rulesVersion), 'rules version');
     exactKeys(instance, [...commonKeys, ...(isActive
       ? ['rulesVersion', 'phase', 'parties', 'guests']
       : ['settledAt', 'status', 'bonusPaid', 'fulfilledCount', 'guestResults',

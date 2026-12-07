@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { createCareerInitialState, createInitialState } from '../state/initialState';
 import { hydrateState, loadState, saveState } from '../state/persistence';
 import { validateSavedState } from '../state/saveValidation';
+import { getServiceContractTemplate } from '../data/serviceContracts';
 import { getServiceContractTerms } from './serviceContractFinance';
 import { acceptServiceContract, getNextServiceContractBoundary, hydrateServiceContractsState,
   advanceServiceContractArrivals, getServiceContractOffer, recordServiceContractPaidVisit,
@@ -164,12 +165,12 @@ describe('service contract v1/v2 save compatibility', () => {
     expect(JSON.stringify(loaded.serviceContracts.results[0])).toBe(oldResult);
     expect(loaded.serviceContracts.results[0]).not.toHaveProperty('rulesVersion');
     const accepted = acceptServiceContract(loaded, { templateId: 'family-service', rulesVersion: 1 });
-    expect(accepted.serviceContracts.active).toMatchObject({ instanceId: 'sc-2', rulesVersion: 6,
+    expect(accepted.serviceContracts.active).toMatchObject({ instanceId: 'sc-2', rulesVersion: 7,
       deadlineAt: 48900, target: 4, reward: 120, depositPaid: 30 });
     const withdrawn = withdrawServiceContract(accepted, { instanceId: 'sc-2' });
     const mixed = roundTrip(withdrawn);
     expect(JSON.stringify(mixed.serviceContracts.results[0])).toBe(oldResult);
-    expect(mixed.serviceContracts.results[1]).toMatchObject({ rulesVersion: 6, status: 'withdrawn',
+    expect(mixed.serviceContracts.results[1]).toMatchObject({ rulesVersion: 7, status: 'withdrawn',
       compensationPaid: 0, reputationPenalty: 0 });
     expect(mixed.restaurant.funds).toBe(600);
   });
@@ -197,7 +198,7 @@ describe('service contract v1/v2 save compatibility', () => {
     const current = acceptServiceContract(reloaded, { templateId: 'party-rush' });
     const mixed = roundTrip(withdrawServiceContract(current, { instanceId: 'sc-2' }));
     expect(mixed.serviceContracts.results[0]).toEqual(settled.serviceContracts.results[0]);
-    expect(mixed.serviceContracts.results[1]).toMatchObject({ rulesVersion: 6,
+    expect(mixed.serviceContracts.results[1]).toMatchObject({ rulesVersion: 7,
       compensationPaid: 0, reputationPenalty: 0 });
     expect(mixed.restaurant.funds).toBe(690);
   });
@@ -238,7 +239,7 @@ describe('service contract v1/v2 save compatibility', () => {
       expect(roundTrip(settled).serviceContracts).toEqual(settled.serviceContracts);
     });
 
-  it.each([0, 7, 999, null, '2', undefined])('strictly rejects an explicitly invalid rules revision %s', rulesVersion => {
+  it.each([0, 8, 999, null, '2', undefined])('strictly rejects an explicitly invalid rules revision %s', rulesVersion => {
     const active = legacyState();
     active.serviceContracts.active.rulesVersion = rulesVersion;
     expect(() => validateServiceContractsState(active.serviceContracts, active)).toThrow();
@@ -273,7 +274,7 @@ describe('service contract v1/v2 save compatibility', () => {
   });
 });
 
-describe('service contract v3/v4/v5/v6 save compatibility', () => {
+describe('service contract v3/v4/v5/v6/v7 save compatibility', () => {
   const cases = [
     ['office-lunch', 41100, 42150, 22.5, 45, 22.5], ['family-service', 42900, 44400, 30, 60, 30],
     ['tasting-service', 41100, 42150, 25, 50, 25], ['party-rush', 42900, 44400, 45, 90, 45],
@@ -311,10 +312,10 @@ describe('service contract v3/v4/v5/v6 save compatibility', () => {
       expect(roundTrip(settled).serviceContracts).toEqual(settled.serviceContracts);
     });
 
-  it.each(cases)('settles new v6 %s only at the unchanged service deadline after save/load',
+  it.each(cases)('settles new v7 %s only at the unchanged service deadline after save/load',
     (templateId, oldDeadline, newDeadline, deposit, _v3Compensation, v5Compensation) => {
       const accepted = acceptServiceContract(createInitialState(), { templateId });
-      expect(accepted.serviceContracts.active).toMatchObject({ rulesVersion: 6, serviceStartAt: 36900,
+      expect(accepted.serviceContracts.active).toMatchObject({ rulesVersion: 7, serviceStartAt: 36900,
         deadlineAt: newDeadline, depositPaid: deposit });
       expect(accepted.serviceContracts.active.target).toBe({
         'office-lunch': 2, 'family-service': 4, 'tasting-service': 2, 'party-rush': 3,
@@ -331,7 +332,7 @@ describe('service contract v3/v4/v5/v6 save compatibility', () => {
       expect(settleServiceContracts(stillActive, newDeadline - 0.001).serviceContracts.active).not.toBeNull();
       stillActive.restaurant.gameTime = newDeadline;
       const settled = settleServiceContracts(stillActive, newDeadline, { entry: true });
-      expect(settled.serviceContracts.results[0]).toMatchObject({ rulesVersion: 6, deadlineAt: newDeadline,
+      expect(settled.serviceContracts.results[0]).toMatchObject({ rulesVersion: 7, deadlineAt: newDeadline,
         settledAt: newDeadline, status: 'failed', depositPaid: deposit, depositRefunded: deposit,
         compensationPaid: v5Compensation, reputationPenalty: 0.25 });
       expect(settled.restaurant.funds).toBe(600 - v5Compensation);
@@ -367,12 +368,12 @@ describe('service contract v3/v4/v5/v6 save compatibility', () => {
     const accepted = acceptServiceContract(createInitialState(), { templateId: 'party-rush' });
     accepted.serviceContracts.active.phase = 'service'; // stale phase; clock is still before serviceStartAt
     const withdrawn = withdrawServiceContract(accepted, { instanceId: 'sc-1' });
-    expect(withdrawn.serviceContracts.results[0]).toMatchObject({ rulesVersion: 6, settledAt: 36000,
+    expect(withdrawn.serviceContracts.results[0]).toMatchObject({ rulesVersion: 7, settledAt: 36000,
       depositRefunded: 45, compensationPaid: 0, reputationPenalty: 0 });
     expect(roundTrip(withdrawn).serviceContracts.results[0]).toEqual(withdrawn.serviceContracts.results[0]);
   });
 
-  it('round-trips v5 active and result snapshots while new offers resolve from v6', () => {
+  it('round-trips v5 active and result snapshots while new offers resolve from v7', () => {
     const historicalV5 = legacyV5State('office-lunch');
     const loadedV5 = roundTrip(historicalV5);
     expect(loadedV5.serviceContracts.active).toMatchObject({ rulesVersion: 5, target: 4,
@@ -393,9 +394,37 @@ describe('service contract v3/v4/v5/v6 save compatibility', () => {
       .toEqual(loadedResult.serviceContracts.results[0]);
   });
 
-  it('saves and hydrates a v6 active snapshot, admits and pays once, then settles success once', () => {
+  it('snapshots and validates the v7 Mixed booking roster without rewriting earlier catalogues', () => {
+    const accepted = acceptServiceContract(createInitialState(), { templateId: 'mixed-booking' });
+    expect(accepted.serviceContracts.active).toMatchObject({ rulesVersion: 7, acceptedAt: 36000,
+      serviceStartAt: 36900, deadlineAt: 44400, target: 4, reward: 120, depositPaid: 30 });
+    expect(accepted.serviceContracts.active.parties.map(({ partyType, size, arrivalOffset, arrivalAt }) =>
+      ({ partyType, size, arrivalOffset, arrivalAt }))).toEqual([
+      { partyType: 'solo', size: 1, arrivalOffset: 0, arrivalAt: 36900 },
+      { partyType: 'solo', size: 1, arrivalOffset: 0, arrivalAt: 36900 },
+      { partyType: 'family', size: 4, arrivalOffset: 600, arrivalAt: 37500 },
+    ]);
+    expect(accepted.serviceContracts.active.guests).toHaveLength(6);
+    expect(roundTrip(accepted).serviceContracts).toEqual(accepted.serviceContracts);
+
+    const altered = structuredClone(accepted);
+    altered.serviceContracts.active.parties[1].arrivalOffset = 1;
+    expect(() => validateSavedState(altered)).toThrow();
+    expect(getServiceContractTemplate('mixed-booking', 6)).toBe(null);
+  });
+
+  it('continues to validate and round-trip an explicit v6 active snapshot', () => {
     const accepted = acceptServiceContract(createInitialState(), { templateId: 'office-lunch' });
-    expect(accepted.serviceContracts.active).toMatchObject({ rulesVersion: 6, target: 2, reward: 90,
+    const active = { ...accepted.serviceContracts.active, rulesVersion: 6 };
+    const historical = { ...accepted, serviceContracts: { ...accepted.serviceContracts, active } };
+    expect(() => validateSavedState(historical)).not.toThrow();
+    expect(roundTrip(historical).serviceContracts).toEqual(historical.serviceContracts);
+    expect(getServiceContractTemplate('office-lunch', 6)).toEqual(getServiceContractTemplate('office-lunch', 7));
+  });
+
+  it('saves and hydrates a v7 active snapshot, admits and pays once, then settles success once', () => {
+    const accepted = acceptServiceContract(createInitialState(), { templateId: 'office-lunch' });
+    expect(accepted.serviceContracts.active).toMatchObject({ rulesVersion: 7, target: 2, reward: 90,
       serviceStartAt: 36900, deadlineAt: 42150, depositPaid: 22.5 });
     const loaded = roundTrip(accepted);
     expect(loaded.serviceContracts).toEqual(accepted.serviceContracts);
@@ -419,7 +448,7 @@ describe('service contract v3/v4/v5/v6 save compatibility', () => {
     const deadline = loadedPaid.serviceContracts.active.deadlineAt;
     const atDeadline = { ...loadedPaid, restaurant: { ...loadedPaid.restaurant, gameTime: deadline } };
     const settled = settleServiceContracts(atDeadline, deadline, { entry: true });
-    expect(settled.serviceContracts.results[0]).toMatchObject({ rulesVersion: 6, status: 'succeeded',
+    expect(settled.serviceContracts.results[0]).toMatchObject({ rulesVersion: 7, status: 'succeeded',
       target: 2, fulfilledCount: 2, bonusPaid: 90, depositPaid: 22.5, depositRefunded: 0,
       compensationPaid: 0, reputationPenalty: 0 });
     expect(settled.restaurant.funds).toBe(690);

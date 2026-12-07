@@ -202,6 +202,24 @@ describe('real scheduled logical admission', () => {
 });
 
 describe('real contract tick scheduling', () => {
+  it('admits two simultaneous solos, then a family of four at the fixed ten-minute boundary', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(1);
+    const initial = accepted('mixed-booking');
+
+    const state = runTick(initial, { gameDt: 1500, movementDt: 0 });
+
+    expect(state.serviceContracts.active.parties.map(({ partyType, size, arrivalOffset, arrivalAt, status }) =>
+      ({ partyType, size, arrivalOffset, arrivalAt, status }))).toEqual([
+      { partyType: 'solo', size: 1, arrivalOffset: 0, arrivalAt: 36900, status: 'admitted' },
+      { partyType: 'solo', size: 1, arrivalOffset: 0, arrivalAt: 36900, status: 'admitted' },
+      { partyType: 'family', size: 4, arrivalOffset: 600, arrivalAt: 37500, status: 'admitted' },
+    ]);
+    expect(state.queue.map(party => [party.partyId, party.members.length])).toEqual([
+      ['sc-1-p1', 1], ['sc-1-p2', 1], ['sc-1-p3', 4],
+    ]);
+    expect(() => validateServiceContractsState(state.serviceContracts, state)).not.toThrow();
+  });
+
   it('admits all six paced Party rush groups once across arrival boundaries in a large tick', () => {
     vi.spyOn(Math, 'random').mockReturnValue(1);
     const state = runTick(accepted('party-rush'), { gameDt: 1500, movementDt: 0 });
