@@ -24,12 +24,12 @@ beforeEach(() => {
 
 it('restores tracked traffic but never invents counts for a partially tracked legacy day', () => {
   const fresh = createInitialState();
-  const counts = { arrivals: 5, walkAways: 2 };
+  const counts = { arrivals: 5, abandoned: 2, closed: 1 };
   saveState({ ...fresh, dailyPartyCounts: counts });
   expect(loadState(fresh).dailyPartyCounts).toEqual(counts);
   const { dailyPartyCounts, ...legacy } = fresh;
   for (const saved of [legacy, { ...legacy, dailyPartyCounts: { arrivals: 0 } },
-    { ...legacy, dailyPartyCounts: { arrivals: 1, walkAways: -1 } }]) {
+    { ...legacy, dailyPartyCounts: { ...counts, closed: -1 } }]) {
     expect(hydrateState(saved, fresh).dailyPartyCounts).toBeNull();
   }
 });

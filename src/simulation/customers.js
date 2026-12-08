@@ -298,7 +298,7 @@ export function admitScheduledServiceParty(state, booking) {
     serviceContractId: booking.instanceId, serviceContractGuestId: member.serviceContractGuestId,
     serviceContractArrivalAt: booking.arrivalAt,
   }));
-  return { state: { ...state, dailyPartyCounts: addDailyPartyCounts(state.dailyPartyCounts, 1, 0), queue: [...queue, {
+  return { state: { ...state, dailyPartyCounts: addDailyPartyCounts(state.dailyPartyCounts, 'arrivals'), queue: [...queue, {
     partyId: booking.partyId, serviceContractId: booking.instanceId, members,
   }] }, admitted: true, reason: null };
 }
@@ -340,7 +340,7 @@ export function spawnCustomers(state, dt = 1) {
   return {
     ...state,
     queue: [...queue, { partyId, members: newCustomers }],
-    dailyPartyCounts: addDailyPartyCounts(state.dailyPartyCounts, 1, 0),
+    dailyPartyCounts: addDailyPartyCounts(state.dailyPartyCounts, 'arrivals'),
   };
 }
 
@@ -999,7 +999,9 @@ export function prepareCustomersForMovement(state, gameDt) {
       : state.restaurant,
     customers: updatedCustomers,
     queue: updatedQueue,
-    dailyPartyCounts: addDailyPartyCounts(state.dailyPartyCounts, 0, restaurantOpen ? abandoningParties.size : queue.length),
+    dailyPartyCounts: restaurantOpen
+      ? addDailyPartyCounts(state.dailyPartyCounts, 'abandoned', abandoningParties.size)
+      : addDailyPartyCounts(state.dailyPartyCounts, 'closed', queue.length),
     queueDepartures,
     queueSlots,
     tables: state.tables || [],

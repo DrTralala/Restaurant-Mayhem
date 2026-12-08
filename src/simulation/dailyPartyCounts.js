@@ -1,12 +1,13 @@
-export const EMPTY_PARTY_COUNTS = Object.freeze({ arrivals: 0, walkAways: 0 });
+export const EMPTY_PARTY_COUNTS = Object.freeze({ arrivals: 0, abandoned: 0, closed: 0 });
 
 export function hasDailyPartyCounts(value) {
   return Number.isSafeInteger(value?.arrivals) && value.arrivals >= 0
-    && Number.isSafeInteger(value.walkAways) && value.walkAways >= 0;
+    && Number.isSafeInteger(value.abandoned) && value.abandoned >= 0
+    && Number.isSafeInteger(value.closed) && value.closed >= 0;
 }
 
-export function addDailyPartyCounts(counts, arrivals, walkAways) {
+export function addDailyPartyCounts(counts, field, amount = 1) {
   // Missing counters mean tracking began part-way through a legacy day.
-  if (!counts || (!arrivals && !walkAways)) return counts;
-  return { arrivals: counts.arrivals + arrivals, walkAways: counts.walkAways + walkAways };
+  if (!counts || amount === 0) return counts;
+  return { ...counts, [field]: counts[field] + amount };
 }

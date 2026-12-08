@@ -468,7 +468,7 @@ export function hydrateState(saved, fresh) {
     ...freshWithoutStaffSlots,
     ...savedWithoutStaffSlots,
     dailyPartyCounts: hasDailyPartyCounts(saved.dailyPartyCounts)
-      ? { arrivals: saved.dailyPartyCounts.arrivals, walkAways: saved.dailyPartyCounts.walkAways }
+      ? { arrivals: saved.dailyPartyCounts.arrivals, abandoned: saved.dailyPartyCounts.abandoned, closed: saved.dailyPartyCounts.closed }
       : null,
     restaurant: {
       ...fresh.restaurant,

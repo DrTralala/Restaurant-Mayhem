@@ -4,12 +4,15 @@ import { hasDailyPartyCounts } from '../simulation/dailyPartyCounts';
 
 const currency = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 const rows = [
-  ['Parties arrived', 'arrivals'], ['Left before seating', 'walkAways'], ['Profit after payroll', 'profit'],
+  ['Parties arrived', 'arrivals'], ['Left before seating', 'walkAways'],
+  ['Gave up waiting', 'abandoned'], ['Still waiting at closing', 'closed'],
+  ['Profit after payroll', 'profit'],
 ];
 
 function figure(day, field) {
   if (field === 'profit') return Number.isFinite(day.profit) ? currency.format(day.profit) : 'Unavailable';
-  return hasDailyPartyCounts(day) ? day[field] : 'Unavailable';
+  if (!hasDailyPartyCounts(day)) return 'Unavailable';
+  return field === 'walkAways' ? day.abandoned + day.closed : day[field];
 }
 
 export default memo(function OpeningWeekRecap({ careerRun, dailyHistory }) {
@@ -27,7 +30,8 @@ export default memo(function OpeningWeekRecap({ careerRun, dailyHistory }) {
         {days.map(day => <th key={day.day} scope="col" style={{ textAlign: 'right' }}>Day {day.day}</th>)}
       </tr></thead>
       <tbody>{rows.map(([label, field]) => <tr key={field}>
-        <th scope="row" style={{ textAlign: 'left', fontWeight: 'normal' }}>{label}</th>
+        <th scope="row" style={{ textAlign: 'left', fontWeight: 'normal',
+          paddingLeft: field === 'abandoned' || field === 'closed' ? '1em' : undefined }}>{label}</th>
         {days.map(day => <td key={day.day} style={{ textAlign: 'right', paddingLeft: '1em' }}>{figure(day, field)}</td>)}
       </tr>)}</tbody>
     </table>
