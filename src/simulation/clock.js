@@ -92,23 +92,69 @@ export function normaliseOperatingHour(value, fallback) {
     && Number.isInteger(value * 2) ? value : fallback;
 }
 
-export function isRestaurantOpen(state) {
-  const restaurant = state?.restaurant || {};
-  const openHour = normaliseOperatingHour(
-    restaurant.openHour,
-    DEFAULT_OPERATING_HOURS.openHour,
-  );
-  const closeHour = normaliseOperatingHour(
-    restaurant.closeHour,
-    DEFAULT_OPERATING_HOURS.closeHour,
-  );
+function getNormalisedOperatingHours(restaurant = {}) {
+  return {
+    openHour: normaliseOperatingHour(
+      restaurant.openHour,
+      DEFAULT_OPERATING_HOURS.openHour,
+    ),
+    closeHour: normaliseOperatingHour(
+      restaurant.closeHour,
+      DEFAULT_OPERATING_HOURS.closeHour,
+    ),
+  };
+}
+
+function isOpenAtGameTime(openHour, closeHour, gameTime) {
   if (openHour === closeHour) return true;
-  const seconds = ((Number(restaurant.gameTime) || 0) % SECONDS_PER_DAY + SECONDS_PER_DAY)
-    % SECONDS_PER_DAY;
+  const seconds = ((gameTime % SECONDS_PER_DAY) + SECONDS_PER_DAY) % SECONDS_PER_DAY;
   const hour = seconds / 3600;
   return openHour < closeHour
     ? hour >= openHour && hour < closeHour
     : hour >= openHour || hour < closeHour;
+}
+
+function normaliseGameTime(value) {
+  const gameTime = Number(value);
+  return Number.isFinite(gameTime) ? gameTime : 0;
+}
+
+export function getOperatingHoursReadout(restaurant = {}) {
+  const { openHour, closeHour } = getNormalisedOperatingHours(restaurant);
+  const gameTime = normaliseGameTime(restaurant.gameTime);
+  const is24Hours = openHour === closeHour;
+  const isOpen = isOpenAtGameTime(openHour, closeHour, gameTime);
+
+  if (is24Hours) {
+    return { openHour, closeHour, isOpen, is24Hours, nextBoundary: null };
+  }
+
+  const type = isOpen ? 'closing' : 'opening';
+  const hour = isOpen ? closeHour : openHour;
+  const currentDay = Math.floor(gameTime / SECONDS_PER_DAY);
+  let at = currentDay * SECONDS_PER_DAY + hour * 3600;
+  if (at <= gameTime) at += SECONDS_PER_DAY;
+
+  return {
+    openHour,
+    closeHour,
+    isOpen,
+    is24Hours,
+    nextBoundary: {
+      type,
+      hour,
+      at,
+      dayOffset: Math.floor(at / SECONDS_PER_DAY) - currentDay,
+      secondsRemaining: at - gameTime,
+    },
+  };
+}
+
+export function isRestaurantOpen(state) {
+  const restaurant = state?.restaurant || {};
+  const { openHour, closeHour } = getNormalisedOperatingHours(restaurant);
+  const gameTime = normaliseGameTime(restaurant.gameTime);
+  return isOpenAtGameTime(openHour, closeHour, gameTime);
 }
 
 export const RUSH_PERIODS = Object.freeze([

@@ -2,7 +2,8 @@ import { describe, it, expect, vi } from 'vitest';
 import {
   DEFAULT_OPERATING_HOURS, RUSH_PERIODS,
   advanceClock, getClockHandAngles, getDailyPayroll, getRushHourMultiplier,
-  formatOperatingHour, isRestaurantOpen, normaliseOperatingHour, secondsToGameTime,
+  formatOperatingHour, getOperatingHoursReadout, isRestaurantOpen,
+  normaliseOperatingHour, secondsToGameTime,
 } from './clock';
 
 describe('advanceClock', () => {
@@ -369,6 +370,67 @@ describe('operating-hour helpers', () => {
     expect(formatOperatingHour(0)).toBe('12:00 AM');
     expect(formatOperatingHour(18.5)).toBe('6:30 PM');
     expect(formatOperatingHour(24)).toBe('12:00 AM');
+  });
+
+  it('finds the next opening today using normalised hours and a half-hour remainder', () => {
+    const restaurant = Object.freeze({ openHour: 9, closeHour: 17, gameTime: 8.5 * 3600 });
+
+    expect(getOperatingHoursReadout(restaurant)).toEqual({
+      openHour: 9,
+      closeHour: 17,
+      isOpen: false,
+      is24Hours: false,
+      nextBoundary: {
+        type: 'opening', hour: 9, at: 9 * 3600, dayOffset: 0, secondsRemaining: 30 * 60,
+      },
+    });
+    expect(restaurant).toEqual({ openHour: 9, closeHour: 17, gameTime: 8.5 * 3600 });
+  });
+
+  it.each([
+    [9, true, 'closing', 17, 0, 8 * 3600],
+    [17, false, 'opening', 9, 1, 16 * 3600],
+  ])('uses the exclusive closing boundary at %s hours', (hour, isOpen, type, boundaryHour, dayOffset, remaining) => {
+    expect(getOperatingHoursReadout({
+      openHour: 9, closeHour: 17, gameTime: hour * 3600,
+    })).toMatchObject({
+      isOpen,
+      nextBoundary: {
+        type, hour: boundaryHour, dayOffset, secondsRemaining: remaining,
+      },
+    });
+  });
+
+  it('handles overnight closing tomorrow and opening later today at half-hour boundaries', () => {
+    expect(getOperatingHoursReadout({
+      openHour: 18.5, closeHour: 2, gameTime: 23.5 * 3600,
+    })).toMatchObject({
+      isOpen: true,
+      nextBoundary: {
+        type: 'closing', hour: 2, at: 26 * 3600, dayOffset: 1, secondsRemaining: 2.5 * 3600,
+      },
+    });
+
+    expect(getOperatingHoursReadout({
+      openHour: 18.5, closeHour: 2, gameTime: 2 * 3600,
+    })).toMatchObject({
+      isOpen: false,
+      nextBoundary: {
+        type: 'opening', hour: 18.5, at: 18.5 * 3600, dayOffset: 0, secondsRemaining: 16.5 * 3600,
+      },
+    });
+  });
+
+  it('returns no next boundary for equal-time 24-hour schedules', () => {
+    expect(getOperatingHoursReadout({
+      openHour: 7.5, closeHour: 7.5, gameTime: 13 * 3600,
+    })).toEqual({
+      openHour: 7.5,
+      closeHour: 7.5,
+      isOpen: true,
+      is24Hours: true,
+      nextBoundary: null,
+    });
   });
 });
 

@@ -1,5 +1,7 @@
 import { useDispatch, useGameState } from '../state/GameContext';
-import { formatOperatingHour, secondsToGameTime } from '../simulation/clock';
+import {
+  formatOperatingHour, getOperatingHoursReadout, secondsToGameTime,
+} from '../simulation/clock';
 import { getRushSchedulePreview } from './rushSchedulePreview';
 import RushBreakSwap from './RushBreakSwap';
 import { TYPOGRAPHY } from '../typography';
@@ -12,10 +14,27 @@ function scheduleSummary(openHour, closeHour) {
   return openHour > closeHour ? `${summary} (next day)` : summary;
 }
 
+function formatSimulatedTime(seconds) {
+  let remaining = Math.ceil(seconds);
+  const units = [];
+  const hours = Math.floor(remaining / 3600);
+  remaining %= 3600;
+  const minutes = Math.floor(remaining / 60);
+  remaining %= 60;
+
+  if (hours > 0) units.push(`${hours} ${hours === 1 ? 'hour' : 'hours'}`);
+  if (minutes > 0) units.push(`${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`);
+  if (remaining > 0 || units.length === 0) {
+    units.push(`${remaining} ${remaining === 1 ? 'second' : 'seconds'}`);
+  }
+  return units.join(' ');
+}
+
 export default function HoursPanel() {
   const state = useGameState();
   const dispatch = useDispatch();
-  const { openHour, closeHour } = state.restaurant;
+  const operatingHours = getOperatingHoursReadout(state.restaurant);
+  const { openHour, closeHour } = operatingHours;
   const paused = state.restaurant.walkInsPaused === true;
   const pauseExpiry = Number.isFinite(state.restaurant.walkInsPausedUntil)
     ? state.restaurant.walkInsPausedUntil : null;
@@ -44,7 +63,7 @@ export default function HoursPanel() {
     <section style={{ ...TYPOGRAPHY.body, color: '#ccc' }}>
       <h3 style={{ ...TYPOGRAPHY.heading, color: '#f0a500', margin: '0 0 6px' }}>Operating hours</h3>
       <p style={{ ...TYPOGRAPHY.secondary, color: '#888', margin: '0 0 14px' }}>
-        Arrivals stop at closing time. Customers already inside finish their visit.
+        At closing, new arrivals stop, waiting queue members depart, and seated guests finish their visit.
       </p>
 
       <div style={{
@@ -103,6 +122,45 @@ export default function HoursPanel() {
         </strong>
       </div>
 
+      <section
+        aria-label="Next operating-hours transition"
+        style={{
+          marginTop: 10,
+          padding: '12px 16px',
+          background: '#1a1a2e',
+          border: '1px solid #0f3460',
+          borderRadius: 6,
+        }}
+      >
+        <span style={{ ...TYPOGRAPHY.secondary, display: 'block', color: '#888', marginBottom: 4 }}>
+          Next operating-hours change
+        </span>
+        {operatingHours.nextBoundary ? (
+          <>
+            <strong style={{ ...TYPOGRAPHY.subheading, display: 'block', color: '#f0a500' }}>
+              {`${operatingHours.nextBoundary.type === 'closing' ? 'Closes' : 'Opens'} ${operatingHours.nextBoundary.dayOffset === 0 ? 'today' : 'tomorrow'} at ${formatOperatingHour(operatingHours.nextBoundary.hour)}`}
+            </strong>
+            <span style={{ ...TYPOGRAPHY.secondary, display: 'block', color: '#ddd', marginTop: 4 }}>
+              {`${formatSimulatedTime(operatingHours.nextBoundary.secondsRemaining)} of simulated time remaining`}
+            </span>
+            {operatingHours.nextBoundary.type === 'closing' && (
+              <p style={{ ...TYPOGRAPHY.secondary, color: '#888', margin: '8px 0 0' }}>
+                At closing, guests still waiting in the queue depart; seated guests finish their visit.
+              </p>
+            )}
+          </>
+        ) : (
+          <strong style={{ ...TYPOGRAPHY.subheading, display: 'block', color: '#f0a500' }}>
+            Open 24 hours — no opening or closing transition.
+          </strong>
+        )}
+        {paused && (
+          <p style={{ ...TYPOGRAPHY.secondary, color: '#888', margin: '8px 0 0' }}>
+            Walk-ins remain paused independently of opening hours; opening hours do not resume them automatically.
+          </p>
+        )}
+      </section>
+
       <h3 style={{ ...TYPOGRAPHY.heading, color: '#f0a500', margin: '20px 0 6px' }}>Walk-in arrivals</h3>
       <p style={{ ...TYPOGRAPHY.secondary, color: '#888', margin: '0 0 10px' }}>
         {paused
@@ -110,7 +168,7 @@ export default function HoursPanel() {
           : 'Accepting walk-ins during opening hours'}
       </p>
       <p style={{ ...TYPOGRAPHY.secondary, color: '#888', margin: '0 0 12px' }}>
-        {'Only new walk-ins are paused. Queued and seated guests continue service; booked contract guests still arrive during opening hours.'}
+        {'Pausing stops only new walk-in arrivals. Queued guests continue service while open; any still waiting at closing depart. Seated guests finish their visit. Booked contract guests still arrive during opening hours.'}
       </p>
       {paused && pauseExpiry != null && (
         <p style={{ ...TYPOGRAPHY.secondary, color: '#888', margin: '0 0 12px' }}>

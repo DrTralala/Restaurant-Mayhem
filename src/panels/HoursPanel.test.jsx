@@ -106,6 +106,48 @@ describe('HoursPanel', () => {
     render(<HoursPanel />);
 
     expect(screen.getByText('Open 24 hours')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Next operating-hours transition' }))
+      .toHaveTextContent(/no opening or closing transition/i);
+  });
+
+  it('shows the next boundary, relative day and simulated time remaining', () => {
+    mockState.restaurant = {
+      openHour: 10,
+      closeHour: 22,
+      gameTime: 21.5 * 3600,
+      day: 3,
+    };
+    const { rerender } = render(<HoursPanel />);
+    const readout = screen.getByRole('region', { name: 'Next operating-hours transition' });
+
+    expect(readout).toHaveTextContent('Closes today at 10:00 PM');
+    expect(readout).toHaveTextContent('30 minutes of simulated time remaining');
+    expect(readout).toHaveTextContent('guests still waiting in the queue depart');
+    expect(readout).toHaveTextContent('seated guests finish their visit');
+
+    mockState.restaurant.gameTime = 22 * 3600;
+    rerender(<HoursPanel />);
+
+    expect(readout).toHaveTextContent('Opens tomorrow at 10:00 AM');
+    expect(readout).toHaveTextContent('12 hours of simulated time remaining');
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  it('keeps the walk-in pause distinct from hours and closing departures', () => {
+    mockState.restaurant = {
+      openHour: 10,
+      closeHour: 22,
+      gameTime: 21 * 3600,
+      walkInsPaused: true,
+    };
+
+    render(<HoursPanel />);
+
+    expect(screen.getByRole('region', { name: 'Next operating-hours transition' }))
+      .toHaveTextContent('Walk-ins remain paused independently of opening hours');
+    expect(screen.getByText(/Pausing stops only new walk-in arrivals/)).toBeInTheDocument();
+    expect(screen.getByText(/still waiting at closing depart\. Seated guests finish/))
+      .toBeInTheDocument();
   });
 
   it('dispatches pause and resume with an accessible pressed state', () => {
@@ -159,7 +201,7 @@ describe('HoursPanel', () => {
     expect(screen.getByRole('heading', { name: 'Walk-in arrivals' })).toBeInTheDocument();
     expect(screen.getByText('Accepting walk-ins during opening hours')).toBeInTheDocument();
     expect(screen.getByText(
-      'Only new walk-ins are paused. Queued and seated guests continue service; booked contract guests still arrive during opening hours.',
+      'Pausing stops only new walk-in arrivals. Queued guests continue service while open; any still waiting at closing depart. Seated guests finish their visit. Booked contract guests still arrive during opening hours.',
     )).toBeInTheDocument();
 
     mockState.restaurant.walkInsPaused = true;
