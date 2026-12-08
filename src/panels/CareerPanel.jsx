@@ -38,6 +38,12 @@ export default function CareerPanel({ onStartRequested, onShowResult }) {
   const active = summary?.status === 'active';
   const continued = summary?.status === 'continued';
   const canStart = !summary || continued;
+  const paidMeals = summary?.criteria?.find(criterion => criterion.id === 'paid-meals');
+  const mealsStillNeeded = paidMeals ? paidMeals.target - paidMeals.actual : 0;
+  const showMealGuidance = active && summary.remainingSeconds > 0 && mealsStillNeeded > 0;
+  const mealRateUnitSeconds = summary?.durationSeconds >= 86400 ? 86400 : 3600;
+  const mealRateUnit = mealRateUnitSeconds === 86400 ? 'simulated day' : 'hour';
+  const elapsedSeconds = summary ? summary.durationSeconds - summary.remainingSeconds : 0;
 
   return (
     <section style={{ ...TYPOGRAPHY.body, color: '#ccc', overflowWrap: 'anywhere' }}>
@@ -75,6 +81,13 @@ export default function CareerPanel({ onStartRequested, onShowResult }) {
           style={{ margin: 0, paddingLeft: 20 }}>
           {summary.criteria.map(criterion => <li key={criterion.id}>{criterionText(criterion)}</li>)}
         </ul>
+        {showMealGuidance && <p>
+          Paid meals still needed: {mealsStillNeeded}.
+          {summary.remainingSeconds >= 3600 && <>
+            {' '}Average needed: {(mealsStillNeeded / (summary.remainingSeconds / mealRateUnitSeconds)).toFixed(1)} per {mealRateUnit}.
+            {elapsedSeconds > 0 && <> Average so far: {(paidMeals.actual / (elapsedSeconds / mealRateUnitSeconds)).toFixed(1)} per {mealRateUnit}.</>}
+          </>}
+        </p>}
         {active && <p>Remaining: {remainingTime(summary.remainingSeconds)}</p>}
         <p style={{ marginBottom: 0 }}>{active ? 'Deadline' : 'Evaluated'}: {summary.deadlineLabel}</p>
       </div>}

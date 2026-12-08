@@ -7,12 +7,54 @@ import { continueCareerAsSandbox, createCareerRun, evaluateCareerRun, normaliseC
 vi.mock('../state/GameContext', () => ({ useGameState: vi.fn() }));
 afterEach(() => vi.restoreAllMocks());
 
-const fresh = () => createCareerRun({ scenarioId: 'opening-week', runId: 'run-1', startedAt: 36000 });
+const fresh = (scenarioId = 'opening-week') => createCareerRun({ scenarioId, runId: 'run-1', startedAt: 36000 });
 function state(careerRun = null, gameTime = 36000, reputation = 1) {
   useGameState.mockReturnValue({ careerRun, restaurant: { gameTime, reputation } });
 }
 
 describe('CareerPanel', () => {
+  it('shows Opening Week meals needed per remaining day and average achieved after elapsed time', () => {
+    state({ ...fresh(), paidMeals: 20 }, 36000 + 86400);
+    render(<CareerPanel />);
+    expect(screen.getByText('Paid meals still needed: 60. Average needed: 10.0 per simulated day. Average so far: 20.0 per simulated day.'))
+      .toBeInTheDocument();
+  });
+  it('shows Lunch Shift meals needed per remaining hour and average achieved after elapsed time', () => {
+    state({ ...fresh('lunch-shift'), paidMeals: 2 }, 36000 + 3600);
+    render(<CareerPanel />);
+    expect(screen.getByText('Paid meals still needed: 3. Average needed: 1.0 per hour. Average so far: 2.0 per hour.'))
+      .toBeInTheDocument();
+  });
+  it('omits average achieved when no time has elapsed', () => {
+    state(fresh(), 36000);
+    render(<CareerPanel />);
+    expect(screen.getByText('Paid meals still needed: 80. Average needed: 11.4 per simulated day.'))
+      .toBeInTheDocument();
+    expect(screen.queryByText(/Average so far/)).not.toBeInTheDocument();
+  });
+  it('shows only the missing count with less than one hour remaining', () => {
+    const run = fresh('lunch-shift');
+    state({ ...run, paidMeals: 2 }, run.deadlineAt - 3599);
+    render(<CareerPanel />);
+    expect(screen.getByText('Paid meals still needed: 3.')).toBeInTheDocument();
+    expect(screen.queryByText(/Average needed|Average so far/)).not.toBeInTheDocument();
+  });
+  it('shows rates at exactly one hour remaining', () => {
+    const run = fresh('lunch-shift');
+    state({ ...run, paidMeals: 2 }, run.deadlineAt - 3600);
+    render(<CareerPanel />);
+    expect(screen.getByText('Paid meals still needed: 3. Average needed: 3.0 per hour. Average so far: 0.7 per hour.'))
+      .toBeInTheDocument();
+  });
+  it.each([
+    ['deadline', fresh(), 640800],
+    ['target met', { ...fresh(), paidMeals: 80 }, 36000 + 86400],
+    ['inactive run', evaluateCareerRun({ ...fresh(), paidMeals: 20 }, { gameTime: 640800, reputation: 1 }), 640800],
+  ])('hides meal guidance at %s', (_condition, run, gameTime) => {
+    state(run, gameTime);
+    render(<CareerPanel />);
+    expect(screen.queryByText(/Paid meals still needed/)).not.toBeInTheDocument();
+  });
   it('offers both scenario-sourced starts and passes the selected Lunch Shift identity', () => {
     state();
     const onStartRequested = vi.fn();
