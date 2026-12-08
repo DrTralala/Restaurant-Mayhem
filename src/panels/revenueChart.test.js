@@ -75,6 +75,23 @@ describe('getRevenueChart', () => {
     expect(nonfinite.height).toBe(0);
   });
 
+  it('reads recorded profit directly, preserves unavailable values and lays out signed bars', () => {
+    const chart = getRevenueChart([
+      { day: 8, revenue: 100, payroll: 5, profit: -15 },
+      { day: 3, revenue: 100, payroll: 5 },
+      { day: 10, revenue: -100, payroll: 5, profit: 20 },
+    ], WIDTH, HEIGHT, 'profit');
+
+    expect(chart.baselineY).toBeCloseTo(PLOT_HEIGHT * 20 / 35, 10);
+    expect(chart.bars.map(bar => bar.dayLabel)).toEqual(['D8', 'D3', 'D10']);
+    expect(chart.bars.map(bar => bar.value)).toEqual([-15, null, 20]);
+    expect(chart.bars[0].y).toBeCloseTo(chart.baselineY, 10);
+    expect(chart.bars[0].height).toBeCloseTo(PLOT_HEIGHT * 15 / 35, 10);
+    expect(chart.bars[1].height).toBe(0);
+    expect(chart.bars[2].y).toBe(0);
+    expect(chart.bars[2].height).toBeCloseTo(chart.baselineY, 10);
+  });
+
   it('anchors the baseline at zero for all-negative revenue and at the bottom for all-positive revenue', () => {
     const negative = getRevenueChart(historyFor([-40, -10]), WIDTH, HEIGHT);
     expect(negative.baselineY).toBe(0);

@@ -67,6 +67,9 @@ const PENDING_FOOD_CAVEAT = 'Based on recorded customer timers, not a delivery E
 
 const REVENUE_CHART_CAPTION = 'Bars above zero show positive revenue; '
   + 'bars below zero show negative revenue. Unavailable values are omitted.';
+const PROFIT_CHART_CAPTION = 'Recorded profit is revenue minus payroll. '
+  + 'Bars above zero show positive recorded profit; '
+  + 'bars below zero show negative recorded profit. Unavailable values are omitted.';
 
 function createRecordingContext() {
   const calls = { rects: [], texts: [], clears: [], transforms: [] };
@@ -2176,6 +2179,98 @@ it('records signed revenue as a grey baseline, gold bars and chronological day l
     expect(Number.isFinite(text.x)).toBe(true);
     expect(Number.isFinite(text.y)).toBe(true);
   }
+});
+
+it('switches the native chart selector to stored profit with signed bars and accessible labels', () => {
+  const { ctx, calls } = createRecordingContext();
+  HTMLCanvasElement.prototype.getContext = vi.fn(() => ctx);
+  mockUseGameState.mockReturnValue({
+    ...baseState,
+    dailyHistory: [
+      { day: 3, revenue: 100, payroll: 5, profit: -15 },
+      { day: 1, revenue: 100, payroll: 5 },
+      { day: 4, revenue: -50, payroll: 5, profit: 25 },
+    ],
+  });
+  render(<StatsPanel />);
+
+  const selector = screen.getByRole('combobox', { name: 'Chart metric' });
+  expect(selector).toHaveValue('revenue');
+  expect(screen.getByRole('heading', { name: 'Daily revenue' })).toBeInTheDocument();
+  expect(screen.getByText(REVENUE_CHART_CAPTION)).toBeInTheDocument();
+  const initialRectCount = calls.rects.length;
+
+  fireEvent.change(selector, { target: { value: 'profit' } });
+
+  expect(selector).toHaveValue('profit');
+  expect(screen.getByRole('heading', { name: 'Recorded profit' })).toBeInTheDocument();
+  expect(screen.getByText(PROFIT_CHART_CAPTION)).toBeInTheDocument();
+  const chart = screen.getByRole('img', {
+    name: 'Recorded profit for the last seven recorded days',
+  });
+  expect(chart.textContent).toBe('Recorded profit values are listed in Completed-day finances.');
+  expect(chart).toHaveAccessibleDescription(
+    /Day 4[\s\S]*Profit: \$25[\s\S]*Day 1[\s\S]*Profit: Unavailable[\s\S]*Day 3[\s\S]*Profit: \$-15/,
+  );
+  expect(calls.rects).toHaveLength(initialRectCount + 3);
+  expect(calls.rects.slice(-3).map(rect => rect.y)).toEqual([62.5, 62.5, 0]);
+  expect(calls.rects.slice(-3).map(rect => rect.height)).toEqual([1, 37.5, 62.5]);
+  expect(calls.texts.slice(-3).map(call => call.text)).toEqual(['D3', 'D1', 'D4']);
+});
+
+it('explains when the selected metric has no stored values without dropping recorded days', () => {
+  const { ctx, calls } = createRecordingContext();
+  HTMLCanvasElement.prototype.getContext = vi.fn(() => ctx);
+  mockUseGameState.mockReturnValue({
+    ...baseState,
+    dailyHistory: [{ day: 4, revenue: 100, payroll: 50 }],
+  });
+  render(<StatsPanel />);
+
+  fireEvent.change(screen.getByRole('combobox', { name: 'Chart metric' }), {
+    target: { value: 'profit' },
+  });
+
+  const chart = screen.getByRole('img', {
+    name: 'Recorded profit — no recorded profit values for the last seven recorded days',
+  });
+  expect(screen.getAllByRole('status').map(status => status.textContent))
+    .toContain('No recorded profit values to chart.');
+  expect(chart.textContent).toBe('Recorded profit values are listed in Completed-day finances.');
+  expect(calls.texts.at(-1).text).toBe('D4');
+  expect(calls.rects).toHaveLength(3);
+  expect(calls.rects.at(-1)).toMatchObject({ x: 0, width: 300, height: 1 });
+  expect(chart).toHaveAccessibleDescription(/Day 4[\s\S]*Profit: Unavailable/);
+});
+
+it('redraws when the selected metric changes and when only stored profit changes', () => {
+  const { ctx, calls } = createRecordingContext();
+  HTMLCanvasElement.prototype.getContext = vi.fn(() => ctx);
+  mockUseGameState.mockReturnValue({
+    ...baseState,
+    dailyHistory: [{ day: 1, revenue: 100, payroll: 50, profit: 10 }],
+  });
+  const { rerender } = render(<StatsPanel />);
+  const initialRectCount = calls.rects.length;
+  const selector = screen.getByRole('combobox', { name: 'Chart metric' });
+
+  fireEvent.change(selector, { target: { value: 'profit' } });
+  expect(calls.rects).toHaveLength(initialRectCount + 2);
+  const metricRectCount = calls.rects.length;
+  expect(calls.rects.at(-1)).toMatchObject({ x: 2, y: 0, height: 100 });
+
+  mockUseGameState.mockReturnValue({
+    ...baseState,
+    dailyHistory: [{ day: 1, revenue: 100, payroll: 50, profit: -25 }],
+  });
+  rerender(<StatsPanel />);
+
+  expect(calls.rects).toHaveLength(metricRectCount + 2);
+  expect(calls.rects.at(-2)).toMatchObject({ x: 0, y: 0, width: 300, height: 1 });
+  expect(calls.rects.at(-1)).toMatchObject({ x: 2, y: 0, height: 100 });
+  expect(screen.getByRole('img', {
+    name: 'Recorded profit for the last seven recorded days',
+  })).toHaveAccessibleDescription(/Profit: \$-25/);
 });
 
 it('draws no plot for empty or missing history', () => {

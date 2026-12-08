@@ -1,4 +1,4 @@
-import { useRef, useEffect, useLayoutEffect, useId } from 'react';
+import { useRef, useEffect, useLayoutEffect, useId, useState } from 'react';
 import { useDispatch, useGameState } from '../state/GameContext';
 import { requestNewSandbox } from '../state/newSandbox';
 import { getCanvasFont, TYPOGRAPHY } from '../typography';
@@ -68,21 +68,23 @@ function formatFunds(value) {
   return Number.isFinite(value) ? `$${Number.isInteger(value) ? value : value.toFixed(2)}` : 'Unavailable';
 }
 
-function getRevenueChartHistoryKey(history) {
+function getRevenueChartHistoryKey(history, metric) {
   const entries = Array.isArray(history) ? history.slice(-REVENUE_CHART_MAX_BARS) : [];
-  return JSON.stringify(entries.map(entry => ([
+  return JSON.stringify([metric, entries.map(entry => ([
     Number.isFinite(entry?.day) ? entry.day : null,
-    Number.isFinite(entry?.revenue) ? entry.revenue : null,
-  ])));
+    Number.isFinite(entry?.[metric]) ? entry[metric] : null,
+  ]))]);
 }
 
 export default function StatsPanel({ onLocateTable, locateDisabled = false, locateMessage = '' }) {
   const state = useGameState();
   const dispatch = useDispatch();
+  const [chartMetric, setChartMetric] = useState('revenue');
   const canvasRef = useRef(null);
   const chartHistoryRef = useRef(state.dailyHistory);
+  const chartMetricRef = useRef(chartMetric);
   const drawChartRef = useRef(null);
-  const chartHistoryKey = getRevenueChartHistoryKey(state.dailyHistory);
+  const chartHistoryKey = getRevenueChartHistoryKey(state.dailyHistory, chartMetric);
   const previousChartHistoryKeyRef = useRef(chartHistoryKey);
   const completedFinancesId = useId();
   const queuePriorityHelpId = useId();
@@ -109,6 +111,20 @@ export default function StatsPanel({ onLocateTable, locateDisabled = false, loca
   const partyReviewDayTrend = getPartyReviewDayTrend(state.partyReviewHistory);
   const recentFinances = (Array.isArray(state.dailyHistory) ? state.dailyHistory : [])
     .slice(-7).reverse();
+  const chartMetricLabel = chartMetric === 'profit' ? 'Recorded profit' : 'Daily revenue';
+  const chartMetricNoun = chartMetric === 'profit' ? 'profit' : 'revenue';
+  const chartMetricValueLabel = chartMetric === 'profit' ? 'Recorded profit' : 'Revenue';
+  const hasRecordedChartValues = recentFinances.some(record => Number.isFinite(record?.[chartMetric]));
+  const chartCaption = chartMetric === 'profit'
+    ? 'Recorded profit is revenue minus payroll. Bars above zero show positive recorded profit; '
+      + 'bars below zero show negative recorded profit. Unavailable values are omitted.'
+    : 'Bars above zero show positive revenue; bars below zero show negative revenue. '
+      + 'Unavailable values are omitted.';
+  const chartAccessibleName = recentFinances.length === 0
+    ? `${chartMetricLabel} — no recorded days`
+    : !hasRecordedChartValues
+      ? `${chartMetricLabel} — no recorded ${chartMetricNoun} values for the last seven recorded days`
+      : `${chartMetricLabel} for the last seven recorded days`;
   const recentFinanceSummary = getRecentFinanceSummary(state.dailyHistory);
   const service = getServiceSummary(state);
   const cleanup = getCleanupSummary(state);
@@ -162,7 +178,9 @@ export default function StatsPanel({ onLocateTable, locateDisabled = false, loca
       ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
       ctx.clearRect(0, 0, cssWidth, cssHeight);
 
-      const chart = getRevenueChart(chartHistoryRef.current, cssWidth, cssHeight);
+      const chart = getRevenueChart(
+        chartHistoryRef.current, cssWidth, cssHeight, chartMetricRef.current,
+      );
       if (!chart || chart.bars.length === 0) return;
 
       ctx.fillStyle = '#888';
@@ -196,7 +214,8 @@ export default function StatsPanel({ onLocateTable, locateDisabled = false, loca
 
   useLayoutEffect(() => {
     chartHistoryRef.current = state.dailyHistory;
-  }, [state.dailyHistory]);
+    chartMetricRef.current = chartMetric;
+  }, [state.dailyHistory, chartMetric]);
 
   useEffect(() => {
     if (previousChartHistoryKeyRef.current === chartHistoryKey) return;
@@ -211,21 +230,34 @@ export default function StatsPanel({ onLocateTable, locateDisabled = false, loca
       <TableSeatingHolds />
 
       <div style={{ marginBottom: 16 }}>
-        <h4 style={{ ...TYPOGRAPHY.subheading, marginBottom: 4 }}>Daily revenue</h4>
+        <h4 style={{ ...TYPOGRAPHY.subheading, marginBottom: 4 }}>{chartMetricLabel}</h4>
+        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+          Chart metric
+          <select
+            value={chartMetric}
+            onChange={event => setChartMetric(event.target.value)}
+            style={{ ...TYPOGRAPHY.control, padding: '4px 6px' }}
+          >
+            <option value="revenue">Revenue</option>
+            <option value="profit">Recorded profit (revenue minus payroll)</option>
+          </select>
+        </label>
         <canvas
           ref={canvasRef}
           role="img"
-          aria-label={recentFinances.length === 0
-            ? 'Daily revenue — no recorded days'
-            : 'Daily revenue for the last seven recorded days'}
+          aria-label={chartAccessibleName}
           aria-describedby={completedFinancesId}
           style={{ width: '100%', height: 120, background: '#111', borderRadius: 8 }}
         >
-          Revenue values are listed in Completed-day finances.
+          {chartMetricValueLabel} values are listed in Completed-day finances.
         </canvas>
+        {!hasRecordedChartValues && (
+          <p role="status" style={{ ...TYPOGRAPHY.secondary, color: '#888', marginTop: 8 }}>
+            No recorded {chartMetricNoun} values to chart.
+          </p>
+        )}
         <p style={{ ...TYPOGRAPHY.secondary, color: '#888', marginTop: 8 }}>
-          Bars above zero show positive revenue; bars below zero show negative revenue.
-          Unavailable values are omitted.
+          {chartCaption}
         </p>
       </div>
 

@@ -1,16 +1,16 @@
 const MAX_BARS = 7;
 const LABEL_AND_PADDING_HEIGHT = 20;
 
-function readValue(entry) {
-  const revenue = entry?.revenue;
-  return Number.isFinite(revenue) ? revenue : null;
+function readValue(entry, metric) {
+  const value = entry?.[metric];
+  return Number.isFinite(value) ? value : null;
 }
 
 function readDayLabel(entry) {
   return Number.isFinite(entry?.day) ? `D${entry.day}` : 'D?';
 }
 
-export function getRevenueChart(history, width, height) {
+export function getRevenueChart(history, width, height, metric = 'revenue') {
   if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
     return null;
   }
@@ -20,7 +20,7 @@ export function getRevenueChart(history, width, height) {
   const slotWidth = entries.length ? width / entries.length : 0;
   const barWidth = Math.max(0, slotWidth - 4);
 
-  const values = entries.map(readValue);
+  const values = entries.map(entry => readValue(entry, metric));
   const finiteValues = values.filter(value => value !== null);
   const maxAbsolute = finiteValues.reduce(
     (maximum, value) => Math.max(maximum, Math.abs(value)),
