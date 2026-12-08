@@ -105,6 +105,31 @@ it('Coffee Jelly/Affogato at Q1 reference prices exposes distinct demand niches 
   expect(resolved['coffee-jelly'].price).toBeLessThan(resolved.affogato.price);
 });
 
+it('Espresso Biscuit exposes a rusher niche, remains affordable, and matches Coffee Jelly gross per prep', () => {
+  const { state, analysis, resolved, rows } = pairSummary(
+    'eq5', ['coffee-jelly', 'espresso-biscuit'], ['regular', 'rusher', 'influencer'],
+  );
+  const espressoBiscuit = resolved['espresso-biscuit'];
+  const coffeeJelly = resolved['coffee-jelly'];
+  expect(espressoBiscuit).toMatchObject({ prepTime: 60, popularity: 35, price: 8, quality: 1 });
+  expect(rows.find(row => row.archetype === 'rusher').probabilities[1])
+    .toBeGreaterThan(rows.find(row => row.archetype === 'rusher').probabilities[0]);
+  expect(rows.find(row => row.archetype === 'influencer').probabilities[1])
+    .toBeLessThan(rows.find(row => row.archetype === 'influencer').probabilities[0]);
+  expect(analysis.demandProbabilities.dishes.get('cookbook:espresso-biscuit')).toBeGreaterThan(0);
+  expect(analysis.demandProbabilities.dishes.get('cookbook:coffee-jelly')).toBeGreaterThan(0);
+  expect(60 * espressoBiscuit.price / espressoBiscuit.prepTime)
+    .toBe(60 * coffeeJelly.price / coffeeJelly.prepTime);
+
+  const affordableAt = budget => buildAffordableBaskets(state, {
+    archetype: 'rusher', spendingTier: 'budget', spendingBudget: budget,
+  }).map(basket => [basket.dish.cookbookId, basket.price]);
+  expect(affordableAt(7)).toEqual([]);
+  expect(affordableAt(8)).toEqual([['espresso-biscuit', 8]]);
+  expect(affordableAt(11)).toEqual([['espresso-biscuit', 8]]);
+  expect(affordableAt(12)).toContainEqual(['coffee-jelly', 12]);
+});
+
 it('Baked Eggs/Roast Vegetables at Q1 reference prices exposes rusher and influencer niches, demand, and throughput', () => {
   const { analysis, resolved, rows } = pairSummary(
     'eq2', ['baked-eggs', 'roast-vegetables'], ['regular', 'rusher', 'influencer'],

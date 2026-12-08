@@ -2014,15 +2014,15 @@ describe('queue slot lease persistence across both transports', () => {
   });
 });
 
-describe('version sixteen lifecycle save validation', () => {
+describe('version seventeen lifecycle save validation', () => {
   function currentSave(overrides = {}) {
     const fresh = createInitialState();
     return { ...fresh, ...overrides, version: SAVE_VERSION };
   }
 
   it('increments the shared save version exactly once from the previous format', () => {
-    expect(SAVE_VERSION).toBe(16);
-    expect(createInitialState().version).toBe(16);
+    expect(SAVE_VERSION).toBe(17);
+    expect(createInitialState().version).toBe(17);
   });
 
   it('rejects an old autosave without deleting the evidence', () => {
@@ -2033,7 +2033,7 @@ describe('version sixteen lifecycle save validation', () => {
     expect(localStorage.getItem('restaurant-sim-save')).toBe(old);
   });
 
-  it.each([15, 17])('classifies a root version mismatch (%s) as incompatible without changing storage', version => {
+  it.each([16, 18])('classifies a root version mismatch (%s) as incompatible without changing storage', version => {
     const serialized = JSON.stringify({ ...createInitialState(), version });
     localStorage.setItem('restaurant-sim-save', serialized);
 

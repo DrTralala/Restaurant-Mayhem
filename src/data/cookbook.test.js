@@ -19,11 +19,12 @@ describe('authored catalogue', () => {
       ['cucumber-soup', 125, 11],
       ['fish-bisque', 225, 20],
       ['coffee-jelly', 150, 12],
+      ['espresso-biscuit', 150, 8],
       ['affogato', 250, 22],
     ]);
   });
 
-  it('provides the fourteen deterministic equipment and discovery choices', () => {
+  it('provides the fifteen deterministic equipment and discovery choices', () => {
     expect(COOKBOOK_RECIPES.map(({ id, base, method, requiredEquipmentId, prepTime, popularity, price }) =>
       [id, base, method, requiredEquipmentId, prepTime, popularity, price])).toEqual([
       ['toast', 'Bread', 'Toasted', 'eq1', 60, 50, 12],
@@ -39,6 +40,7 @@ describe('authored catalogue', () => {
       ['cucumber-soup', 'Vegetables', 'Blended', 'eq4', 50, 45, 11],
       ['fish-bisque', 'Fish', 'Blended', 'eq4', 135, 68, 20],
       ['coffee-jelly', 'Coffee', 'Brewed', 'eq5', 90, 45, 12],
+      ['espresso-biscuit', 'Coffee', 'Brewed', 'eq5', 60, 35, 8],
       ['affogato', 'Coffee', 'Brewed', 'eq5', 180, 70, 22],
     ]);
     expect(getCookbookRecipe('gazpacho').requirements).toEqual([{ type: 'equipment', equipmentId: 'eq4' }]);
@@ -76,6 +78,12 @@ describe('authored catalogue', () => {
       method: 'Brewed', requiredEquipmentId: 'eq5', prepTime: 90, popularity: 45,
       price: 12, purchaseCost: 150, quality: 1, cuisine: 'generic', requirements: [
         { type: 'equipment', equipmentId: 'eq5' },
+      ] });
+    expect(getCookbookRecipe('espresso-biscuit')).toMatchObject({ name: 'Espresso Biscuit',
+      base: 'Coffee', method: 'Brewed', requiredEquipmentId: 'eq5', prepTime: 60,
+      popularity: 35, price: 8, purchaseCost: 150, quality: 1, cuisine: 'generic', requirements: [
+        { type: 'equipment', equipmentId: 'eq5' },
+        { type: 'paidPortions', cookbookId: 'coffee-jelly', count: 3 },
       ] });
     expect(getCookbookRecipe('affogato')).toMatchObject({ name: 'Affogato', base: 'Coffee',
       method: 'Brewed', requiredEquipmentId: 'eq5', prepTime: 180, popularity: 70,

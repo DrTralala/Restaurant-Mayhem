@@ -78,9 +78,9 @@ describe('CookbookPanel', () => {
     useDispatch.mockReturnValue(dispatch);
   });
 
-  it('shows all fourteen named recipes, numeric locked requirements and starter progress', () => {
+  it('shows all fifteen named recipes, numeric locked requirements and starter progress', () => {
     render(<CookbookPanel onClose={vi.fn()} />);
-    expect(screen.getAllByRole('article')).toHaveLength(14);
+    expect(screen.getAllByRole('article')).toHaveLength(15);
     const toast = within(screen.getByRole('article', { name: 'Toasted Bread recipe' }));
     expect(toast.getByText('On menu')).toBeInTheDocument();
     expect(toast.getByText('Paid portions: 0/15')).toBeInTheDocument();
@@ -114,6 +114,12 @@ describe('CookbookPanel', () => {
     const coffeeJelly = within(screen.getByRole('article', { name: 'Coffee Jelly recipe' }));
     expect(coffeeJelly.getByText('Own Coffee Machine: 0/1')).toBeInTheDocument();
     expect(coffeeJelly.getByRole('button', { name: 'Add Coffee Jelly to menu' })).toBeDisabled();
+    const espressoBiscuit = within(screen.getByRole('article', { name: 'Espresso Biscuit recipe' }));
+    expect(espressoBiscuit.getByText('Own Coffee Machine: 0/1')).toBeInTheDocument();
+    expect(espressoBiscuit.getByText('Coffee Jelly paid portions: 0/3')).toBeInTheDocument();
+    expect(espressoBiscuit.getByText(/One-time recipe purchase:/)).toHaveTextContent('One-time recipe purchase: $150');
+    expect(espressoBiscuit.getByText(/Menu price:/)).toHaveTextContent('Menu price: $8 per paid dish');
+    expect(espressoBiscuit.getByRole('button', { name: 'Add Espresso Biscuit to menu' })).toBeDisabled();
     const affogato = within(screen.getByRole('article', { name: 'Affogato recipe' }));
     expect(affogato.getByText('Own Coffee Machine: 0/1')).toBeInTheDocument();
     expect(affogato.getByText('Coffee Jelly paid portions: 0/5')).toBeInTheDocument();
@@ -440,7 +446,7 @@ describe('CookbookPanel', () => {
     expect(all).toHaveAttribute('aria-pressed', 'true');
     expect(ready).toHaveAttribute('aria-pressed', 'false');
     expect(within(group).getByText('1 recipes have ready actions.')).toBeInTheDocument();
-    expect(screen.getAllByRole('article')).toHaveLength(14);
+    expect(screen.getAllByRole('article')).toHaveLength(15);
     fireEvent.click(ready);
     expect(all).toHaveAttribute('aria-pressed', 'false');
     expect(ready).toHaveAttribute('aria-pressed', 'true');
@@ -449,7 +455,7 @@ describe('CookbookPanel', () => {
     fireEvent.click(all);
     expect(all).toHaveAttribute('aria-pressed', 'true');
     expect(ready).toHaveAttribute('aria-pressed', 'false');
-    expect(screen.getAllByRole('article')).toHaveLength(14);
+    expect(screen.getAllByRole('article')).toHaveLength(15);
     expect(dispatch).not.toHaveBeenCalled();
   });
 
@@ -508,8 +514,8 @@ describe('CookbookPanel', () => {
   it('computes each recipe status exactly once per render', () => {
     getCookbookEntryStatus.mockClear();
     render(<CookbookPanel onClose={vi.fn()} />);
-    expect(getCookbookEntryStatus).toHaveBeenCalledTimes(14);
-    expect(new Set(getCookbookEntryStatus.mock.calls.map(([, cookbookId]) => cookbookId)).size).toBe(14);
+    expect(getCookbookEntryStatus).toHaveBeenCalledTimes(15);
+    expect(new Set(getCookbookEntryStatus.mock.calls.map(([, cookbookId]) => cookbookId)).size).toBe(15);
   });
 
   it('shows the empty ready message when no recipe has a ready action', () => {
@@ -561,7 +567,7 @@ describe('CookbookPanel', () => {
       'Toasted Bread recipe', 'Cheese Toast recipe', 'Cinnamon Toast recipe', 'Roast Vegetables recipe', 'Baked Eggs recipe', 'Baked Potato recipe',
       'Crispy Fries recipe', 'Shoestring Fries recipe', 'Fried Chicken recipe', 'Gazpacho recipe',
       'Cucumber Soup recipe', 'Fish Bisque recipe',
-      'Coffee Jelly recipe', 'Affogato recipe',
+      'Coffee Jelly recipe', 'Espresso Biscuit recipe', 'Affogato recipe',
     ]);
 
     fireEvent.change(equipment, { target: { value: 'eq1' } });
@@ -589,7 +595,7 @@ describe('CookbookPanel', () => {
     expect(screen.getByText('No Coffee Machine recipes have ready actions.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'All' }));
     expect(screen.getAllByRole('article').map(article => article.getAttribute('aria-label'))).toEqual([
-      'Coffee Jelly recipe', 'Affogato recipe',
+      'Coffee Jelly recipe', 'Espresso Biscuit recipe', 'Affogato recipe',
     ]);
     fireEvent.click(screen.getByRole('button', { name: 'Ready actions' }));
     fireEvent.change(equipment, { target: { value: 'eq1' } });
@@ -607,7 +613,7 @@ describe('CookbookPanel', () => {
       'Crispy Fries recipe', 'Shoestring Fries recipe', 'Fried Chicken recipe',
     ]);
     fireEvent.change(equipment, { target: { value: 'all' } });
-    expect(screen.getAllByRole('article')).toHaveLength(14);
+    expect(screen.getAllByRole('article')).toHaveLength(15);
     expect(dispatch).not.toHaveBeenCalled();
   });
 

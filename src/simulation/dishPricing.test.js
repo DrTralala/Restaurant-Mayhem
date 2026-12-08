@@ -16,11 +16,12 @@ const recipeBasePrices = [
   ['cucumber-soup', 11],
   ['fish-bisque', 20],
   ['coffee-jelly', 12],
+  ['espresso-biscuit', 8],
   ['affogato', 22],
 ];
 
 describe('canonical cookbook dish pricing', () => {
-  it.each(recipeBasePrices)('derives all fourteen quality bounds for %s', (cookbookId, basePrice) => {
+  it.each(recipeBasePrices)('derives all fifteen quality bounds for %s', (cookbookId, basePrice) => {
     let previousMaximum = 0;
     for (let quality = 1; quality <= 10; quality += 1) {
       const numerator = basePrice * (100 + 8 * (quality - 1));

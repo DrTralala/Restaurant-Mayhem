@@ -58,7 +58,7 @@ function preparing(state, stationId) {
 function paidVisitOutcome(sequence, {
   cookbookId = 'gazpacho', menuOutcome = 'ordered', foodOutcome = 'delivered', chargedAmount,
 } = {}) {
-  const price = { 'fish-bisque': 20, 'coffee-jelly': 12, affogato: 22 }[cookbookId] ?? 16;
+  const price = { 'fish-bisque': 20, 'coffee-jelly': 12, 'espresso-biscuit': 8, affogato: 22 }[cookbookId] ?? 16;
   const charged = chargedAmount ?? (foodOutcome === 'delivered' ? price : 0);
   const fulfilled = foodOutcome === 'delivered';
   return {
@@ -472,5 +472,55 @@ describe('Coffee Machine cookbook gameplay', () => {
     const added = reduceCookbookAction(bought, { type: 'ADD_COOKBOOK_DISH', cookbookId: 'affogato' });
     expect(added.dishes.at(-1)).toMatchObject({ cookbookId: 'affogato', name: 'Affogato',
       base: 'Coffee', method: 'Brewed', requiredEquipmentId: 'eq5', prepTime: 180, popularity: 70, price: 22 });
+  });
+
+  it('gates Espresso Biscuit on eq5 and three paid Coffee Jelly portions independently of Affogato', () => {
+    let state = coffeeState();
+    expect(getCookbookEntryStatus(state, 'espresso-biscuit')).toMatchObject({
+      discovered: false, canBuy: false,
+      requirements: [
+        { type: 'equipment', id: 'eq5', current: 0, required: 1, met: false },
+        { type: 'paidPortions', id: 'coffee-jelly', current: 0, required: 3, met: false },
+      ],
+    });
+
+    state.equipment = state.equipment.map(item => item.id === 'eq5' ? { ...item, owned: true } : item);
+    state = { ...state, cookbook: reconcileCookbookDiscoveries(state) };
+    expect(getCookbookEntryStatus(state, 'coffee-jelly').discovered).toBe(true);
+    state = payRecipe(state, 'coffee-jelly', 2);
+    expect(state.cookbook.entries['coffee-jelly'].paidPortions).toBe(2);
+    expect(getCookbookEntryStatus(state, 'espresso-biscuit')).toMatchObject({
+      discovered: false,
+      requirements: [
+        { type: 'equipment', id: 'eq5', current: 1, required: 1, met: true },
+        { type: 'paidPortions', id: 'coffee-jelly', current: 2, required: 3, met: false },
+      ],
+    });
+    expect(getCookbookEntryStatus(state, 'affogato').discovered).toBe(false);
+
+    state = payRecipe(state, 'coffee-jelly', 1);
+    expect(getCookbookEntryStatus(state, 'espresso-biscuit')).toMatchObject({
+      discovered: true, owned: false, purchaseCost: 150, canBuy: true,
+      requirements: [
+        { type: 'equipment', id: 'eq5', current: 1, required: 1, met: true },
+        { type: 'paidPortions', id: 'coffee-jelly', current: 3, required: 3, met: true },
+      ],
+    });
+    expect(getCookbookEntryStatus(state, 'affogato').discovered).toBe(false);
+    const bought = reduceCookbookAction(state, { type: 'BUY_COOKBOOK_RECIPE', cookbookId: 'espresso-biscuit' });
+    expect(bought.restaurant.funds).toBe(state.restaurant.funds - 150);
+    const added = reduceCookbookAction(bought, { type: 'ADD_COOKBOOK_DISH', cookbookId: 'espresso-biscuit' });
+    expect(added.dishes.at(-1)).toMatchObject({ cookbookId: 'espresso-biscuit', name: 'Espresso Biscuit',
+      base: 'Coffee', method: 'Brewed', requiredEquipmentId: 'eq5', prepTime: 60,
+      popularity: 35, price: 8 });
+
+    state = payRecipe(added, 'coffee-jelly', 2);
+    expect(getCookbookEntryStatus(state, 'affogato')).toMatchObject({
+      discovered: true, purchaseCost: 250, canBuy: true,
+      requirements: [
+        { type: 'equipment', id: 'eq5', current: 1, required: 1, met: true },
+        { type: 'paidPortions', id: 'coffee-jelly', current: 5, required: 5, met: true },
+      ],
+    });
   });
 });

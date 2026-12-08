@@ -350,10 +350,10 @@ describe('Blender recipe', () => {
     return state;
   }
 
-  it('constructs schema 3 with undiscovered default Oven and Blender recipe entries', () => {
+  it('constructs schema 3 with undiscovered default recipe entries', () => {
     const cookbook = createCookbookState(3);
     expect(cookbook).toMatchObject({ schemaVersion: 3, lastAppliedPaidVisitSequence: 3 });
-    expect(Object.keys(cookbook.entries)).toHaveLength(14);
+    expect(Object.keys(cookbook.entries)).toHaveLength(15);
     expect(cookbook.entries.gazpacho).toEqual({ discovered: false, owned: false, paidPortions: 0, perk: null,
       menuSettings: { name: 'Gazpacho', price: 16, quality: 1 } });
     expect(cookbook.entries['cucumber-soup']).toEqual({ discovered: false, owned: false,
@@ -366,6 +366,8 @@ describe('Blender recipe', () => {
       menuSettings: { name: 'Baked Eggs', price: 15, quality: 1 } });
     expect(cookbook.entries['coffee-jelly']).toEqual({ discovered: false, owned: false, paidPortions: 0, perk: null,
       menuSettings: { name: 'Coffee Jelly', price: 12, quality: 1 } });
+    expect(cookbook.entries['espresso-biscuit']).toEqual({ discovered: false, owned: false,
+      paidPortions: 0, perk: null, menuSettings: { name: 'Espresso Biscuit', price: 8, quality: 1 } });
     expect(cookbook.entries.affogato).toEqual({ discovered: false, owned: false, paidPortions: 0, perk: null,
       menuSettings: { name: 'Affogato', price: 22, quality: 1 } });
     expect(() => validateCookbookState({ ...fixture(), cookbook, paidVisitSequence: 3 })).not.toThrow();

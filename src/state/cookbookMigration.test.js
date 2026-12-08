@@ -161,13 +161,38 @@ describe('legacy cookbook rejection at the previous-version persistence boundary
     expect(loadStateResult()).toEqual({ state: null, reason: 'invalid' });
     expect(() => hydrateState(raw, createInitialState())).toThrow(/Invalid cookbook/);
   });
+
+  it('rejects a current-version cookbook missing the Espresso Biscuit entry', () => {
+    const raw = createInitialState();
+    delete raw.cookbook.entries['espresso-biscuit'];
+    localStorage.setItem('restaurant-sim-save', JSON.stringify(raw));
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    expect(loadStateResult()).toEqual({ state: null, reason: 'invalid' });
+    expect(() => hydrateState(raw, createInitialState())).toThrow(/Invalid cookbook: entries/);
+  });
 });
 
 describe('cookbook catalogue save-version boundary', () => {
+  it('classifies a prior v16 fourteen-recipe save as incompatible, not invalid', () => {
+    const raw = createInitialState();
+    raw.version = 16;
+    delete raw.cookbook.entries['espresso-biscuit'];
+    expect(Object.keys(raw.cookbook.entries)).toHaveLength(14);
+    const serialized = JSON.stringify(raw);
+    localStorage.setItem('restaurant-sim-save', serialized);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    expect(loadStateResult()).toEqual({ state: null, reason: 'incompatible' });
+    expect(() => hydrateState(raw, createInitialState())).toThrow(/incompatible/i);
+    expect(localStorage.getItem('restaurant-sim-save')).toBe(serialized);
+  });
+
   it('classifies a prior v14 eleven-recipe save as incompatible, not invalid', () => {
     const raw = createInitialState();
     raw.version = 14;
     delete raw.cookbook.entries['coffee-jelly'];
+    delete raw.cookbook.entries['espresso-biscuit'];
     delete raw.cookbook.entries.affogato;
     delete raw.cookbook.entries['cucumber-soup'];
     expect(Object.keys(raw.cookbook.entries)).toHaveLength(11);
@@ -184,6 +209,7 @@ describe('cookbook catalogue save-version boundary', () => {
     const raw = createInitialState();
     raw.version = 15;
     delete raw.cookbook.entries['cucumber-soup'];
+    delete raw.cookbook.entries['espresso-biscuit'];
     const serialized = JSON.stringify(raw);
     localStorage.setItem('restaurant-sim-save', serialized);
     vi.spyOn(console, 'warn').mockImplementation(() => {});
