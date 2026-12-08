@@ -1206,6 +1206,25 @@ describe('StaffPanel current task', () => {
 });
 
 describe('StaffPanel scheduled duty preview', () => {
+  it('shows the allocation reason, last check and elapsed simulated wait', () => {
+    useGameState.mockReturnValue(makeState({
+      restaurant: { funds: 500, gameTime: 200 },
+      staff: [{
+        id: 'waiting', name: 'Waiting', role: 'cook', skill: 3, morale: 80, salary: 200,
+        schedule: Array(48).fill('rest'), effectiveDuty: 'rest',
+        dutyPhase: 'waiting_for_amenity', dutyBlockReason: 'no-reachable-free-slot',
+        amenityWaitingSince: 50, amenityRetryAt: 230,
+      }],
+    }));
+    useDispatch.mockReturnValue(vi.fn());
+
+    render(<StaffPanel />);
+
+    const status = within(getStaffCard('waiting')).getByTestId('staff-status-waiting');
+    expect(status).toHaveTextContent('Status: no reachable free slot');
+    expect(status).toHaveTextContent('Last check: 00:03. Elapsed simulated wait: 2m 30s.');
+  });
+
   it('shows the next saved-schedule change and its effective-duty caveat without dispatching', () => {
     const schedule = Array(48).fill('work');
     schedule[20] = 'rest';

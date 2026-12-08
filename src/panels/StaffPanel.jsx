@@ -634,6 +634,7 @@ export default function StaffPanel({ onLocateStaff, locateDisabled = false, loca
             <div>{nextDutyChangeText}</div>
             <div>Task completion, handoffs and PTO minimums may delay effective changes.</div>
             {duty.reason && <div>Status: <strong style={{ color: '#f2d08a' }}>{duty.reason}</strong></div>}
+            {duty.waitingStatus && <div>{duty.waitingStatus}</div>}
             {Number.isFinite(Number(duty.minimumEndAt)) && (
               <div>PTO minimum ends at {formatGameTime(duty.minimumEndAt)} ({duty.minimumEndAt}s)</div>
             )}

@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createEmptyAmenitySlots, getAmenityGeometry } from '../data/staffAmenities';
+import { createInitialState } from '../state/initialState';
+import { validateSavedState } from '../state/saveValidation';
 import { advanceCharacterMovementBatch } from './movement';
 import * as navigationWorkspaceModule from './movement/navigationWorkspace';
 import * as staffScheduleModule from './staffSchedules';
@@ -896,6 +898,44 @@ describe('staff wellbeing controller', () => {
     expect(withBed.staff[0]).toMatchObject({
       dutyPhase: 'travelling', amenityUse: { phase: 'reserved', amenityId: 'bed-1' },
     });
+  });
+
+  it.each([
+    ['no eligible fixtures', [], 'no-eligible-fixtures'],
+    ['all slots claimed', [
+      { ...couch(), slots: couch().slots.map(slot => ({ ...slot, reservedBy: 'other-worker' })) },
+    ], 'all-slots-claimed'],
+    ['no reachable free slot', [couch('distant-couch', 5_000, 500)], 'no-reachable-free-slot'],
+  ])('records why allocation failed when there are %s and preserves waiting age', (
+    _label, staffAmenities, expectedReason,
+  ) => {
+    const waiting = advanceStaffWellbeing(state({
+      staff: [restWorker()], staffAmenities,
+    }), 10, 10);
+
+    expect(waiting.staff[0]).toMatchObject({
+      dutyPhase: 'waiting_for_amenity', dutyBlockReason: expectedReason,
+      amenityWaitingSince: 10, amenityRetryAt: 40,
+    });
+
+    const checkedAgain = advanceStaffWellbeing(waiting, 40, 40);
+    expect(checkedAgain.staff[0]).toMatchObject({
+      dutyBlockReason: expectedReason, amenityWaitingSince: 10, amenityRetryAt: 70,
+    });
+  });
+
+  it('keeps allocation diagnostics valid in a current-format save', () => {
+    const initial = createInitialState();
+    const staff = initial.staff.map((candidate, index) => index === 0
+      ? { ...candidate, schedule: Array(48).fill('rest'), effectiveDuty: 'rest' }
+      : candidate);
+    const waiting = advanceStaffWellbeing({ ...initial, staff, staffAmenities: [] }, 0, 0);
+
+    expect(waiting.staff[0]).toMatchObject({
+      dutyPhase: 'waiting_for_amenity', dutyBlockReason: 'no-eligible-fixtures',
+      amenityWaitingSince: 0,
+    });
+    expect(validateSavedState(waiting)).toMatchObject({ valid: true });
   });
 
   it('does not extend the waking buff when a blocked exit is retried', () => {

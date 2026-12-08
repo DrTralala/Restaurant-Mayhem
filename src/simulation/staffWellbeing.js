@@ -346,16 +346,22 @@ function approachFor(amenity, slotIndex) {
  * Select one reachable, currently free amenity slot. The result is a planning
  * record; this function does not reserve capacity or mutate state.
  */
-export function selectStaffWellbeingAmenity(state, staffId, now) {
+function selectStaffWellbeingAmenityResult(state, staffId, now) {
   const worker = getWorker(state, staffId);
   const duty = validDuty(worker?.effectiveDuty || scheduledDuty(worker, now));
-  if (!worker || !finite(now) || !['rest', 'pto'].includes(duty)) return null;
+  if (!worker || !finite(now) || !['rest', 'pto'].includes(duty)) {
+    return { choice: null, reason: null };
+  }
   const candidates = [];
+  let eligibleFixtureCount = 0;
+  let freeSlotCount = 0;
   for (const amenity of state?.staffAmenities || []) {
     if (!amenityForDuty(amenity?.type, duty)) continue;
+    eligibleFixtureCount += 1;
     const slots = Array.isArray(amenity.slots) ? amenity.slots : [];
     for (const slot of slots) {
       if (!slotIsFree(slot)) continue;
+      freeSlotCount += 1;
       const approach = approachFor(amenity, slot.index);
       if (!approach || !routeToApproach(state, worker, approach)) continue;
       candidates.push({
@@ -378,7 +384,17 @@ export function selectStaffWellbeingAmenity(state, staffId, now) {
     || left.distance - right.distance
     || String(left.amenityId).localeCompare(String(right.amenityId))
     || left.slotIndex - right.slotIndex);
-  return candidates[0] || null;
+  const choice = candidates[0] || null;
+  return {
+    choice,
+    reason: choice ? null : eligibleFixtureCount === 0
+      ? 'no-eligible-fixtures'
+      : freeSlotCount === 0 ? 'all-slots-claimed' : 'no-reachable-free-slot',
+  };
+}
+
+export function selectStaffWellbeingAmenity(state, staffId, now) {
+  return selectStaffWellbeingAmenityResult(state, staffId, now).choice;
 }
 
 export const selectStaffAmenity = selectStaffWellbeingAmenity;
@@ -779,7 +795,9 @@ function shouldRetryAmenity(worker, now, getFingerprint) {
     || worker.amenityRetryFingerprint !== getFingerprint();
 }
 
-function markWaiting(worker, now, fingerprint, phase = 'waiting_for_amenity') {
+function markWaiting(
+  worker, now, fingerprint, phase = 'waiting_for_amenity', blockReason = 'no-reachable-amenity',
+) {
   return {
     ...worker,
     dutyPhase: phase,
@@ -787,7 +805,7 @@ function markWaiting(worker, now, fingerprint, phase = 'waiting_for_amenity') {
       ? worker.amenityWaitingSince : now,
     amenityRetryAt: now + STAFF_WELLBEING_CONSTANTS.retrySeconds,
     amenityRetryFingerprint: fingerprint,
-    dutyBlockReason: 'no-reachable-amenity',
+    dutyBlockReason: blockReason,
   };
 }
 
@@ -798,8 +816,13 @@ function dispatchAmenity(state, worker, now, getFingerprint) {
   }
   if (worker.amenityUse) return { state, worker };
   if (!shouldRetryAmenity(worker, now, getFingerprint)) return { state, worker };
-  const choice = selectStaffWellbeingAmenity(state, worker.id, now);
-  if (!choice) return { state, worker: markWaiting(worker, now, getFingerprint()) };
+  const selection = selectStaffWellbeingAmenityResult(state, worker.id, now);
+  const { choice } = selection;
+  if (!choice) return {
+    state,
+    worker: markWaiting(worker, now, getFingerprint(), 'waiting_for_amenity',
+      selection.reason || 'no-reachable-amenity'),
+  };
   const reserved = setReservation(state, worker.id, choice.amenityId, choice.slotIndex, now);
   return reserved === state
     ? { state, worker: markWaiting(worker, now, getFingerprint()) }

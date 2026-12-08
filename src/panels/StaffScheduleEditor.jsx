@@ -7,6 +7,7 @@ import {
   validateStaffSchedule,
 } from '../simulation/staffSchedules';
 import { isRestaurantOpen } from '../simulation/clock';
+import { STAFF_WELLBEING_RETRY_SECONDS } from '../simulation/staffWellbeing';
 import { humaniseIdentifier, TYPOGRAPHY } from '../typography';
 import { isStaffAmenityEligibleForDuty } from '../data/staffAmenities';
 import { getBreakSpaceForecast } from './staffSchedulePreview';
@@ -14,6 +15,12 @@ import { getBreakSpaceForecast } from './staffSchedulePreview';
 const MODE_LABELS = Object.freeze({ work: 'Work', rest: 'Rest', pto: 'PTO' });
 const DAY_SECONDS = 24 * 60 * 60;
 const SLOT_MINUTES = 30;
+const WAITING_DUTY_PHASES = new Set(['seeking_amenity', 'waiting_for_amenity']);
+const ALLOCATION_FAILURE_LABELS = Object.freeze({
+  'no-eligible-fixtures': 'no eligible fixtures',
+  'all-slots-claimed': 'all slots claimed',
+  'no-reachable-free-slot': 'no reachable free slot',
+});
 
 const MODE_COLOURS = Object.freeze({
   work: Object.freeze({ background: '#2f8f6b', color: '#effff7' }),
@@ -86,6 +93,19 @@ export function formatGameTime(seconds) {
   return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
 }
 
+function formatElapsedWait(seconds) {
+  let remaining = Math.floor(Math.max(0, seconds));
+  const hours = Math.floor(remaining / 3600);
+  remaining %= 3600;
+  const minutes = Math.floor(remaining / 60);
+  const remainderSeconds = remaining % 60;
+  const parts = [];
+  if (hours) parts.push(`${hours}h`);
+  if (minutes) parts.push(`${minutes}m`);
+  if (remainderSeconds || parts.length === 0) parts.push(`${remainderSeconds}s`);
+  return parts.join(' ');
+}
+
 function readableReason(reason) {
   if (reason == null || reason === '') return null;
   if (typeof reason === 'object') {
@@ -112,6 +132,8 @@ function getDutyReason(staff, dutyPhase) {
   }
 
   if (['seeking_amenity', 'waiting_for_amenity'].includes(dutyPhase)) {
+    const allocationFailure = ALLOCATION_FAILURE_LABELS[staff?.dutyBlockReason];
+    if (allocationFailure) return allocationFailure;
     const amenityType = staff?.amenityUse?.amenityType
       || staff?.amenityUse?.type
       || staff?.requestedAmenityType;
@@ -137,11 +159,25 @@ export function getStaffDutyPresentation(staff, gameTime = 0) {
     ? staff.effectiveDuty
     : requestedDuty;
   const dutyPhase = staff?.dutyPhase || 'available';
+  const waitingSince = Number.isFinite(staff?.amenityWaitingSince)
+    ? staff.amenityWaitingSince : null;
+  const retryAt = Number.isFinite(staff?.amenityRetryAt) ? staff.amenityRetryAt : null;
+  const currentTime = gameTime != null && Number.isFinite(Number(gameTime))
+    ? Number(gameTime) : null;
+  const elapsedWait = waitingSince != null && currentTime != null
+    ? Math.max(0, currentTime - waitingSince) : null;
+  const lastCheckAt = retryAt == null ? null : retryAt - STAFF_WELLBEING_RETRY_SECONDS;
+  const waitingStatus = WAITING_DUTY_PHASES.has(dutyPhase)
+    && (waitingSince != null || retryAt != null)
+    ? `Last check: ${lastCheckAt == null ? 'unavailable' : formatGameTime(lastCheckAt)}. `
+      + `Elapsed simulated wait: ${elapsedWait == null ? 'unavailable' : formatElapsedWait(elapsedWait)}.`
+    : null;
   return {
     requestedDuty,
     effectiveDuty,
     dutyPhase,
     reason: getDutyReason(staff, dutyPhase),
+    waitingStatus,
     minimumEndAt: staff?.ptoSession?.minimumEndAt,
     activityEndsAt: staff?.amenityUse?.activityEndsAt,
   };

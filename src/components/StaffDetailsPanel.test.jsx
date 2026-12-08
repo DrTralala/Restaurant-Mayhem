@@ -101,6 +101,29 @@ describe('StaffDetailsPanel', () => {
     expect(status).toHaveTextContent(/Activity ends at 11:00/);
   });
 
+  it('shows the allocation reason, last check and elapsed simulated wait', () => {
+    render(
+      <StaffDetailsPanel
+        staff={{
+          ...staff,
+          schedule: Array(48).fill('rest'),
+          effectiveDuty: 'rest',
+          dutyPhase: 'waiting_for_amenity',
+          dutyBlockReason: 'all-slots-claimed',
+          amenityWaitingSince: 60,
+          amenityRetryAt: 180,
+        }}
+        gameTime={150}
+        dispatch={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const status = screen.getByTestId('staff-detail-status-s1');
+    expect(status).toHaveTextContent('Status: all slots claimed');
+    expect(status).toHaveTextContent('Last check: 00:02. Elapsed simulated wait: 1m 30s.');
+  });
+
   it('shows rounded morale and staff details', () => {
     render(<StaffDetailsPanel staff={staff} dispatch={vi.fn()} onClose={vi.fn()} />);
 

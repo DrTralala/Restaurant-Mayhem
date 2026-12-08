@@ -1,10 +1,34 @@
 import { useState } from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import StaffScheduleEditor, { getTeamCoveragePeriods } from './StaffScheduleEditor';
+import StaffScheduleEditor, {
+  getStaffDutyPresentation,
+  getTeamCoveragePeriods,
+} from './StaffScheduleEditor';
 
 const allWork = () => Array.from({ length: 48 }, () => 'work');
 const worker = { id: 's1', name: 'Marco' };
+
+describe('staff duty presentation', () => {
+  it.each([
+    ['no-eligible-fixtures', 'no eligible fixtures'],
+    ['all-slots-claimed', 'all slots claimed'],
+    ['no-reachable-free-slot', 'no reachable free slot'],
+  ])('explains %s with the last check and elapsed simulated wait', (reasonCode, reason) => {
+    const presentation = getStaffDutyPresentation({
+      schedule: Array(48).fill('rest'),
+      effectiveDuty: 'rest',
+      dutyPhase: 'waiting_for_amenity',
+      dutyBlockReason: reasonCode,
+      amenityWaitingSince: 60,
+      amenityRetryAt: 180,
+    }, 150);
+
+    expect(presentation.reason).toBe(reason);
+    expect(presentation.waitingStatus)
+      .toBe('Last check: 00:02. Elapsed simulated wait: 1m 30s.');
+  });
+});
 
 function ScheduleHarness({
   initialSchedule = allWork(),
