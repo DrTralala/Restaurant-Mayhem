@@ -18,9 +18,19 @@ export const LUNCH_SHIFT_SCENARIO = Object.freeze({
   targets: Object.freeze({ paidMeals: 5, reputation: 1.01 }),
 });
 
+export const FIRST_24_HOURS_SCENARIO = Object.freeze({
+  id: 'first-24-hours',
+  revision: 1,
+  title: 'First 24 Hours',
+  startAt: 36000,
+  durationSeconds: 86400,
+  targets: Object.freeze({ paidMeals: 15, reputation: 1.25 }),
+});
+
 export const CAREER_SCENARIOS = Object.freeze([
   OPENING_WEEK_SCENARIO,
   LUNCH_SHIFT_SCENARIO,
+  FIRST_24_HOURS_SCENARIO,
 ]);
 
 const durationWords = ['Zero', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'];

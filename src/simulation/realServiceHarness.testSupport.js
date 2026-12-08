@@ -235,8 +235,9 @@ export function createServiceFixture({ mode = 'contract', templateId = 'office-l
       }
     }
   }
-  if (strategy === 'career-day-service') {
-    state = applyAction(state, { type: 'SET_OPERATING_HOURS', openHour: 10, closeHour: 20 }, actions);
+  if (['career-day-service', 'career-lunch-only'].includes(strategy)) {
+    const closeHour = strategy === 'career-lunch-only' ? 14 : 20;
+    state = applyAction(state, { type: 'SET_OPERATING_HOURS', openHour: 10, closeHour }, actions);
     state = applyAction(state, { type: 'UPDATE_DISH', id: 'starter-toast', changes: { price: 9 } }, actions);
     state = applyAction(state, { type: 'UPGRADE_EQUIPMENT', id: 'eq1' }, actions);
     const schedule = Array.from({ length: 48 }, (_, slot) => slot >= 18 && slot < 44 ? 'work' : 'pto');

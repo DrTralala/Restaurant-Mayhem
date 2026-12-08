@@ -54,6 +54,18 @@ describe('strict feature persistence', () => {
     expect(getCareerSummary(hydrated.careerRun, hydrated.restaurant))
       .toMatchObject({ title: 'Lunch Shift', deadlineLabel: 'Day 1, 2:00 PM' });
   });
+  it('restores First 24 Hours identity, targets and deadline through a saved game', () => {
+    const raw = createCareerInitialState({ scenarioId: 'first-24-hours', runId: 'saved-first-day' });
+    expect(saveState(raw)).toBe(true);
+    const saved = loadState();
+    expect(saved.careerRun).toMatchObject({ scenarioId: 'first-24-hours', scenarioRevision: 1,
+      deadlineAt: 122400, targets: { paidMeals: 15, reputation: 1.25 } });
+    const hydrated = hydrateState(saved, createInitialState());
+    expect(hydrated.careerRun).toMatchObject({ scenarioId: 'first-24-hours', runId: 'saved-first-day',
+      status: 'active', deadlineAt: 122400, targets: saved.careerRun.targets });
+    expect(getCareerSummary(hydrated.careerRun, hydrated.restaurant))
+      .toMatchObject({ title: 'First 24 Hours', deadlineLabel: 'Day 2, 10:00 AM' });
+  });
   it('starts a new sandbox with an empty day-1 sales branch', () => {
     const fresh = createInitialState();
     expect(fresh.menuSales).toEqual({

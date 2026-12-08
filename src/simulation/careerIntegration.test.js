@@ -34,6 +34,17 @@ describe('real career and contract scheduling composition', () => {
       result: { evaluatedAt: 50400 } });
     expect(runTick(result, { gameDt: 8, movementDt: 0 })).toBe(result);
   });
+  it('closes First 24 Hours at its exact Day 2, 10:00 AM deadline without extending one tick', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(1);
+    const deadline = 122400;
+    const before = careerState(deadline - 8, 'first-24-hours');
+    const result = runTick(before, { gameDt: 16, movementDt: 0 });
+
+    expect(result.restaurant.gameTime).toBe(deadline);
+    expect(result.careerRun).toMatchObject({ status: 'lost', needsDecision: true,
+      result: { evaluatedAt: deadline } });
+    expect(runTick(result, { gameDt: 8, movementDt: 0 })).toBe(result);
+  });
   it.each([1, 2, 4])('stops fixed-step catch-up at speed %s with only the clipped movement budget', speed => {
     vi.spyOn(Math, 'random').mockReturnValue(0);
     const move = vi.spyOn(movement, 'advanceCharacterMovementBatch');

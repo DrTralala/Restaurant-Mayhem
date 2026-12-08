@@ -186,6 +186,17 @@ describe('shared feature UI routes', () => {
     expect(JSON.parse(localStorage.getItem('restaurant-sim-save')).careerRun)
       .toMatchObject({ scenarioId: 'lunch-shift', deadlineAt: 50400, paidMeals: 0 });
   });
+  it('starts First 24 Hours with its scenario identity and selected deadline', () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'Management' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Career', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start First 24 Hours' }));
+    expect(confirm).toHaveBeenCalledWith(expect.stringMatching(/Start First 24 Hours/));
+    expect(JSON.parse(localStorage.getItem('restaurant-sim-save')).careerRun)
+      .toMatchObject({ scenarioId: 'first-24-hours', scenarioRevision: 1, deadlineAt: 122400 });
+    expect(screen.getByRole('button', { name: /First 24 Hours progress/ })).toHaveTextContent('0 / 15');
+  });
   it('existing New game is explicitly confirmed sandbox replacement, including during a career', () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
     render(<App />);

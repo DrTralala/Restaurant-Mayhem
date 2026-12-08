@@ -64,10 +64,19 @@ describe('CareerPanel', () => {
     expect(screen.getByRole('heading', { name: 'Opening Week' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Lunch Shift' })).toBeInTheDocument();
     expect(screen.getByText(/80 fulfilled, paid meals/)).toBeInTheDocument();
-    expect(screen.getByText(/5 fulfilled, paid meals/)).toBeInTheDocument();
+    expect(screen.getByText('Serve at least 5 fulfilled, paid meals.')).toBeInTheDocument();
     expect(screen.getByText(/Day 1, 10:00 AM → Day 1, 2:00 PM/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Start Lunch Shift' }));
     expect(onStartRequested).toHaveBeenCalledWith('lunch-shift');
+  });
+  it('offers First 24 Hours and passes its selected scenario identity', () => {
+    state();
+    const onStartRequested = vi.fn();
+    render(<CareerPanel onStartRequested={onStartRequested} />);
+    expect(screen.getByRole('heading', { name: 'First 24 Hours' })).toBeInTheDocument();
+    expect(screen.getByText(/Day 1, 10:00 AM → Day 2, 10:00 AM/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Start First 24 Hours' }));
+    expect(onStartRequested).toHaveBeenCalledWith('first-24-hours');
   });
   it('briefs sandbox players on goals, seven full days, normal starter conditions and replacement', () => {
     state();

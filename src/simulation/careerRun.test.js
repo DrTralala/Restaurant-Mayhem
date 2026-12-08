@@ -85,6 +85,33 @@ describe('Lunch Shift creation and measured deadline', () => {
   });
 });
 
+describe('First 24 Hours creation and measured deadline', () => {
+  it('creates the calibrated one-full-day scenario without changing the existing scenarios', () => {
+    const firstDay = getCareerScenario('first-24-hours');
+    expect(firstDay).toMatchObject({
+      id: 'first-24-hours', revision: 1, title: 'First 24 Hours', startAt: 36000,
+      durationSeconds: 86400, targets: { paidMeals: 15, reputation: 1.25 },
+    });
+    const run = createCareerRun({ scenarioId: 'first-24-hours', runId: 'first-day', startedAt: 36000 });
+    expect(run).toMatchObject({ scenarioId: 'first-24-hours', scenarioRevision: 1,
+      startedAt: 36000, deadlineAt: 122400, targets: firstDay.targets });
+    expect(getCareerSummary(run, { gameTime: 36000, reputation: 1 })).toMatchObject({
+      title: 'First 24 Hours', durationSeconds: 86400, deadlineAt: 122400,
+      deadlineLabel: 'Day 2, 10:00 AM',
+    });
+    expect(OPENING_WEEK_SCENARIO).toMatchObject({ durationSeconds: 604800,
+      targets: { paidMeals: 80, reputation: 2 } });
+    expect(getCareerScenario('first-24-hours', 2)).toBeNull();
+  });
+  it('counts payment at the exact Day 2, 10:00 AM deadline but not one eight-second tick late', () => {
+    const run = () => createCareerRun({ scenarioId: 'first-24-hours', runId: 'boundary', startedAt: 36000 });
+    expect(applyCareerPaidVisit(run(), visit({ paidAt: 122400 })).paidMeals).toBe(1);
+    expect(applyCareerPaidVisit(run(), visit({ paidAt: 122408 })).paidMeals).toBe(0);
+    expect(evaluateCareerRun(run(), { gameTime: 122408, reputation: 1.1 }))
+      .toMatchObject({ status: 'invalid', result: null, issue: 'invalid-career-data' });
+  });
+});
+
 describe('single canonical paid visits', () => {
   it('counts custom and authored dishes per member, without mutating input', () => {
     const run = Object.freeze(fresh());
