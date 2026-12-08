@@ -7,12 +7,25 @@ export const UPGRADES = [
   { id: 'u8', name: 'Ambient Lighting', category: 'decor', description: 'Happier customers', level: 0, costs: [250, 500, 1000, 2000], effects: { type: 'happiness', value: 5 } },
 ];
 
+function formatPercentage(value) {
+  const percentage = value * 100;
+  if (Number.isFinite(percentage)) return Number(percentage.toPrecision(12));
+
+  const [significand, exponent] = value.toExponential(11).split('e');
+  return `${Number(significand)}e+${Number(exponent) + 2}`;
+}
+
 export function getGlobalUpgradeDescription(upgrade) {
   const effect = upgrade?.effects;
-  const points = effect?.value * 100;
-  if (effect?.type === 'qualityBonus' && Number.isFinite(effect.value)
-    && effect.value > 0 && Number.isFinite(points)) {
-    return `Dish delivery happiness +${Number(points.toPrecision(12))} points per level. Rounded with other delivery bonuses; capped at 100 happiness. Drinks unaffected.`;
+  if (effect?.type === 'qualityBonus' && Number.isFinite(effect.value) && effect.value > 0) {
+    const points = effect.value * 100;
+    if (Number.isFinite(points)) {
+      return `Dish delivery happiness +${Number(points.toPrecision(12))} points per level. Rounded with other delivery bonuses; capped at 100 happiness. Drinks unaffected.`;
+    }
+  }
+  if (effect?.type === 'reputationGain' && Number.isFinite(effect.value) && effect.value > 0) {
+    const percentage = formatPercentage(effect.value);
+    return `Positive review reputation gains increase by ${percentage}% per level. No immediate stars are awarded; review losses are unchanged.`;
   }
   return upgrade?.description;
 }

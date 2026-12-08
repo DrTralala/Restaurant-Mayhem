@@ -17,6 +17,29 @@ describe('upgrade catalogue', () => {
 });
 
 describe('getGlobalUpgradeDescription', () => {
+  it('describes Social Media as increasing positive review gains per level only', () => {
+    const socialMedia = UPGRADES.find(upgrade => upgrade.id === 'u6');
+    expect(getGlobalUpgradeDescription(socialMedia))
+      .toBe('Positive review reputation gains increase by 1% per level. No immediate stars are awarded; review losses are unchanged.');
+  });
+
+  it.each([[0.0125, '1.25'], [0.010000000000000002, '1']])(
+    'formats reputation gain effects as a clean percentage (%s)', (value, percent) => {
+      const saved = Object.freeze({
+        description: 'Older saved wording',
+        effects: Object.freeze({ type: 'reputationGain', value }),
+      });
+      expect(getGlobalUpgradeDescription(saved))
+        .toBe(`Positive review reputation gains increase by ${percent}% per level. No immediate stars are awarded; review losses are unchanged.`);
+    },
+  );
+
+  it('formats a finite reputation gain even when its percentage exceeds the finite number range', () => {
+    const saved = { description: 'Older saved wording', effects: { type: 'reputationGain', value: Number.MAX_VALUE } };
+    expect(getGlobalUpgradeDescription(saved))
+      .toBe('Positive review reputation gains increase by 1.79769313486e+310% per level. No immediate stars are awarded; review losses are unchanged.');
+  });
+
   it.each([[0.05, '5'], [0.075, '7.5']])('uses saved quality effects (%s), not stale wording', (value, points) => {
     const saved = Object.freeze({ description: 'Dish quality +5%', effects: Object.freeze({ type: 'qualityBonus', value }) });
     expect(getGlobalUpgradeDescription(saved)).toBe(`Dish delivery happiness +${points} points per level. Rounded with other delivery bonuses; capped at 100 happiness. Drinks unaffected.`);
@@ -24,7 +47,12 @@ describe('getGlobalUpgradeDescription', () => {
   });
 
   it('retains descriptions for other effects and invalid quality effects', () => {
-    for (const effects of [undefined, { type: 'globalSpeed', value: 0.1 }, ...[NaN, Infinity, -1, 0, '0.05'].map(value => ({ type: 'qualityBonus', value }))]) {
+    for (const effects of [
+      undefined,
+      { type: 'globalSpeed', value: 0.1 },
+      ...[NaN, Infinity, -1, 0, '0.05'].map(value => ({ type: 'qualityBonus', value })),
+      ...[NaN, Infinity, -1, 0, '0.01', 1n].map(value => ({ type: 'reputationGain', value })),
+    ]) {
       expect(getGlobalUpgradeDescription({ description: 'Saved text', effects })).toBe('Saved text');
     }
     expect(getGlobalUpgradeDescription(null)).toBeUndefined();
