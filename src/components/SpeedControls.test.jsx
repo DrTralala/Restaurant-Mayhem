@@ -102,6 +102,14 @@ describe('SpeedControls', () => {
       host.append(button);
       return button;
     }],
+    ['disclosure summary', host => {
+      const details = document.createElement('details');
+      const summary = document.createElement('summary');
+      details.append(summary);
+      host.append(details);
+      summary.focus();
+      return summary;
+    }],
     ['contenteditable ancestor', host => {
       const editable = document.createElement('div');
       editable.setAttribute('contenteditable', 'true');

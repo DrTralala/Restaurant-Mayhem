@@ -25,7 +25,7 @@ export default function SpeedControls({ onFit }) {
         || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
       const target = event.target;
       if (target?.isContentEditable || target?.closest?.(
-        'input, textarea, select, button, a[href], [role="button"], '
+        'input, textarea, select, button, summary, a[href], [role="button"], '
         + '[role="textbox"], [role="combobox"], [role="slider"], [contenteditable]:not([contenteditable="false"])',
       )) return;
       event.preventDefault();
