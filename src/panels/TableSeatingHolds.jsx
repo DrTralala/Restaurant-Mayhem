@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useDispatch, useGameState } from '../state/GameContext';
 import { TYPOGRAPHY } from '../typography';
 import { isCareerDecisionPending } from '../simulation/careerRun';
@@ -18,7 +19,15 @@ function isValidTableId(id) {
     || (Number.isSafeInteger(id) && id >= 0);
 }
 
+function isRestrictedTable(table) {
+  const minPartySize = Number.isSafeInteger(table?.minPartySize)
+    && table.minPartySize >= 2 ? table.minPartySize : 1;
+  return getTableAdmissionMode(table) !== 'open'
+    || (table?.highTopCounterId == null && minPartySize > 1);
+}
+
 export default function TableSeatingHolds() {
+  const [showRestrictedOnly, setShowRestrictedOnly] = useState(false);
   const state = useGameState();
   const dispatch = useDispatch();
   const pending = isCareerDecisionPending(state);
@@ -37,6 +46,8 @@ export default function TableSeatingHolds() {
     const id = table?.id;
     return isValidTableId(id) && tableIdCounts.get(String(id)) === 1;
   });
+  const restrictedTables = actionTables.filter(isRestrictedTable);
+  const visibleTables = showRestrictedOnly ? restrictedTables : actionTables;
 
   return (
     <section aria-label="Table seating holds" style={{ marginTop: 16 }}>
@@ -64,14 +75,33 @@ export default function TableSeatingHolds() {
           fits; solo guests still prefer high-top counters. Applies to walk-in and contract guests.
         </p>
       </div>
+      <div style={{ marginBottom: 12 }}>
+        <label style={TYPOGRAPHY.secondary}>
+          <input
+            type="checkbox"
+            checked={showRestrictedOnly}
+            onChange={event => setShowRestrictedOnly(event.target.checked)}
+            style={{ marginRight: 6 }}
+          />
+          Show restricted tables only ({restrictedTables.length})
+        </label>
+      </div>
       {actionTables.length === 0 ? (
-        <p style={TYPOGRAPHY.secondary}>No tables available to control.</p>
+        <p style={TYPOGRAPHY.secondary}>
+          {tables.length === 0
+            ? 'No tables available to control.'
+            : 'No valid tables available to control.'}
+        </p>
+      ) : visibleTables.length === 0 ? (
+        <p style={TYPOGRAPHY.secondary}>
+          No restricted tables match this filter. Turn off “Show restricted tables only” to view all tables.
+        </p>
       ) : (
         <ul
           aria-label="Tables and seating holds"
           style={{ listStyle: 'none', padding: 0, margin: 0, display: 'grid', gap: 8 }}
         >
-          {actionTables.map(table => {
+          {visibleTables.map(table => {
             const tableId = table.id;
             const admissionMode = getTableAdmissionMode(table);
             const admissionLabel = admissionMode === 'bookings-only' ? 'bookings only'

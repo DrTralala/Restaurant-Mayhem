@@ -127,6 +127,10 @@ it('visits table IDs a bounded number of times as the table count grows', () => 
   expect(within(screen.getByRole('list', { name: 'Tables and seating holds' }))
     .getAllByRole('listitem')).toHaveLength(tableCount);
   expect(idVisits).toBeLessThanOrEqual(tableCount * 10);
+
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Show restricted tables only (0)' }));
+  expect(screen.getByText(/No restricted tables match this filter/)).toBeInTheDocument();
+  expect(idVisits).toBeLessThanOrEqual(tableCount * 10);
 });
 
 it.each([0, Number.MAX_SAFE_INTEGER, ' '])(
@@ -347,6 +351,103 @@ it('disables and guards minimum changes during a pending career decision', () =>
   expect(selector).toBeDisabled();
   selector.disabled = false;
   fireEvent.change(selector, { target: { value: '2' } });
+
+  expect(mockUseDispatch).not.toHaveBeenCalled();
+});
+
+it('filters by admission and applicable minimum, counts unique tables, and preserves stale-hold controls', () => {
+  mockUseGameState.mockReturnValue({
+    tables: [
+      { id: 'stale-hold', status: 'occupied', admissionHeld: true },
+      { id: 'minimum', status: 'empty', minPartySize: 3 },
+      { id: 'bookings', status: 'empty', admissionMode: 'bookings-only' },
+      { id: 'busy-open', status: 'occupied' },
+      { id: 'high-top', status: 'empty', highTopCounterId: 'counter', minPartySize: 4 },
+      { id: 'any', status: 'empty', minPartySize: 1 },
+      { id: 'invalid-minimum', status: 'empty', minPartySize: 1.5 },
+      { id: 'duplicate', status: 'empty', admissionHeld: true },
+      { id: 'duplicate', status: 'empty', admissionHeld: true },
+    ],
+  });
+  render(<TableSeatingHolds />);
+
+  const filter = screen.getByRole('checkbox', {
+    name: 'Show restricted tables only (3)',
+  });
+  expect(filter).not.toBeChecked();
+  expect(within(screen.getByRole('list', { name: 'Tables and seating holds' }))
+    .getAllByRole('listitem')).toHaveLength(7);
+
+  fireEvent.click(filter);
+
+  expect(filter).toBeChecked();
+  expect(mockUseDispatch).not.toHaveBeenCalled();
+  const rows = within(screen.getByRole('list', { name: 'Tables and seating holds' }))
+    .getAllByRole('listitem');
+  expect(rows.map(row => row.firstElementChild.textContent))
+    .toEqual(['Table stale-hold', 'Table minimum', 'Table bookings']);
+  const staleHold = screen.getByRole('combobox', {
+    name: 'Seating admission for table stale-hold',
+  });
+  expect(staleHold).toBeEnabled();
+  fireEvent.change(staleHold, { target: { value: 'open' } });
+  expect(mockUseDispatch).toHaveBeenCalledWith({
+    type: 'SET_TABLE_ADMISSION_MODE', id: 'stale-hold', mode: 'open',
+  });
+});
+
+it('shows a distinct no-valid-table state when all table IDs are unusable or ambiguous', () => {
+  mockUseGameState.mockReturnValue({
+    tables: [
+      { status: 'empty' },
+      { id: '', status: 'empty' },
+      { id: -1, status: 'empty' },
+      { id: 'ambiguous', status: 'empty' },
+      { id: 'ambiguous', status: 'empty' },
+    ],
+  });
+  render(<TableSeatingHolds />);
+
+  expect(screen.getByRole('checkbox', { name: 'Show restricted tables only (0)' }))
+    .toBeInTheDocument();
+  expect(screen.getByText('No valid tables available to control.')).toBeInTheDocument();
+});
+
+it('shows a no-match state with the filter available to restore all tables', () => {
+  mockUseGameState.mockReturnValue({ tables: [{ id: 'open', status: 'empty' }] });
+  render(<TableSeatingHolds />);
+
+  const filter = screen.getByRole('checkbox', {
+    name: 'Show restricted tables only (0)',
+  });
+  fireEvent.click(filter);
+
+  expect(filter).toBeChecked();
+  expect(screen.getByText(/No restricted tables match this filter/)).toBeInTheDocument();
+  expect(screen.queryByRole('list', { name: 'Tables and seating holds' })).not.toBeInTheDocument();
+
+  fireEvent.click(filter);
+
+  expect(filter).not.toBeChecked();
+  expect(screen.getByRole('list', { name: 'Tables and seating holds' }))
+    .toBeInTheDocument();
+});
+
+it('keeps pending admission locks in force while the view-only filter is toggled', () => {
+  mockUseGameState.mockReturnValue({
+    careerRun: { needsDecision: true },
+    tables: [{ id: 'held', status: 'empty', admissionMode: 'held' }],
+  });
+  render(<TableSeatingHolds />);
+
+  const filter = screen.getByRole('checkbox', {
+    name: 'Show restricted tables only (1)',
+  });
+  fireEvent.click(filter);
+  const admission = screen.getByRole('combobox', { name: 'Seating admission for table held' });
+  expect(admission).toBeDisabled();
+  admission.disabled = false;
+  fireEvent.change(admission, { target: { value: 'open' } });
 
   expect(mockUseDispatch).not.toHaveBeenCalled();
 });
