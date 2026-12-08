@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useGameState, useDispatch } from '../state/GameContext';
 import { EQUIPMENT } from '../data/equipment';
 import { MASTERY_PORTION_THRESHOLD } from '../data/cookbook';
@@ -81,6 +81,7 @@ export default function MenuPanel({ readOnly = false }) {
   const [showCookbook, setShowCookbook] = useState(false);
   const [editingDishId, setEditingDishId] = useState(null);
   const [pendingRemoval, setPendingRemoval] = useState(null);
+  const [previewDrinkId, setPreviewDrinkId] = useState(null);
   const cookbookButtonRef = useRef(null);
   const returnFocusRef = useRef(null);
   const unlockedDrinkIds = state.unlockedDrinkIds || [];
@@ -92,6 +93,16 @@ export default function MenuPanel({ readOnly = false }) {
   const hasManualSuspensions = ['suspendedDishIds', 'suspendedDrinkIds'].some(key =>
     Array.isArray(state.restaurant?.[key]) && state.restaurant[key].length > 0);
   const foodieCampaignActive = isFoodieCampaignActive(state.restaurant);
+  const previewProjection = useMemo(() => {
+    if (previewDrinkId == null || (state.unlockedDrinkIds || []).includes(previewDrinkId)) {
+      return null;
+    }
+    const virtualState = {
+      ...state,
+      unlockedDrinkIds: [...(state.unlockedDrinkIds || []), previewDrinkId],
+    };
+    return { state: virtualState, analysis: getMenuAnalysis(virtualState) };
+  }, [state, previewDrinkId]);
   const currentGameTime = Number.isFinite(state.restaurant?.gameTime)
     ? state.restaurant.gameTime : 0;
   const foodieCampaignExpiresAt = foodieCampaignActive
@@ -191,6 +202,15 @@ export default function MenuPanel({ readOnly = false }) {
   const drinkPrepMinutesPer100 = getExpectedDrinkPreparationMinutesPer100(
     availableDrinks, analysis.demandProbabilities.drinks,
   );
+  const previewDrinks = previewProjection
+    ? [...new Set(previewProjection.state.unlockedDrinkIds)]
+      .map(id => getResolvedDrink(previewProjection.state, id)).filter(Boolean)
+    : [];
+  const previewDrinkPrepMinutesPer100 = previewProjection
+    ? getExpectedDrinkPreparationMinutesPer100(
+      previewDrinks, previewProjection.analysis.demandProbabilities.drinks,
+    )
+    : null;
   const cookMinutesByEquipment = new Map();
   const counts = getDishOutstandingCounts(state);
   const menuDishes = state.dishes.map(rawDish => {
@@ -364,17 +384,16 @@ export default function MenuPanel({ readOnly = false }) {
         </p>
       </section>
 
-      <section aria-label="Estimated base drink prep minutes per 100 parties">
-        <h4 style={TYPOGRAPHY.subheading}>Estimated base drink prep minutes per 100 parties</h4>
+      <section aria-label="Estimated base drink prep minutes per 100 walk-in guests">
+        <h4 style={TYPOGRAPHY.subheading}>Estimated base drink prep minutes per 100 walk-in guests</h4>
         <p>{drinkPrepMinutesPer100 === 0
           ? 'No drink prep work: 0.0 minutes'
           : `Total: ${drinkPrepMinutesPer100.toFixed(1)} minutes`}</p>
         <p style={TYPOGRAPHY.secondary}>
-          Treats each modelled guest/order selection as one party. Uses unrounded accepted
-          probabilities for eligible new walk-in drink orders
+          Uses unrounded accepted probabilities for eligible new walk-in drink orders
           (including combined dish-and-drink orders) and canonical base prep seconds. This is
-          expected prep work per 100 hypothetical walk-in parties, not an actual wait; staffing
-          and booked contract work are excluded.
+          expected prep work per 100 hypothetical walk-in guests, not a wait; staffing and
+          booked contract work are excluded.
         </p>
       </section>
 
@@ -592,6 +611,7 @@ export default function MenuPanel({ readOnly = false }) {
         const unlocked = unlockedDrinkIds.includes(drink.id);
         const resolvedDrink = unlocked ? getResolvedDrink(state, drink.id) : null;
         const suspended = resolvedDrink ? isMenuItemSuspended(state, 'drink', resolvedDrink.id) : false;
+        const previewSelected = previewDrinkId === drink.id;
 
         return (
           <article key={drink.id} aria-label={`${drink.name} menu item`} style={{
@@ -686,17 +706,68 @@ export default function MenuPanel({ readOnly = false }) {
               <>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <strong style={TYPOGRAPHY.subheading}>{drink.name}</strong>
-                  <button
-                    onClick={() => mutate({ type: 'UNLOCK_DRINK', id: drink.id })}
-                    disabled={blocked || !canPay(drink.unlockCost)}
-                    style={{ ...TYPOGRAPHY.control, background: '#333', color: '#ccc', border: '1px solid #555', padding: '4px 10px', borderRadius: 4, cursor: 'pointer' }}
-                  >
-                    Unlock {drink.name} (${drink.unlockCost})
-                  </button>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'flex-end' }}>
+                    <button
+                      type="button"
+                      aria-label={`Preview ${drink.name} unlock impact`}
+                      aria-pressed={previewSelected}
+                      onClick={() => setPreviewDrinkId(current =>
+                        current === drink.id ? null : drink.id)}
+                      style={{ ...TYPOGRAPHY.control, background: '#333', color: '#ccc',
+                        border: '1px solid #555', padding: '4px 10px', borderRadius: 4,
+                        cursor: 'pointer' }}
+                    >
+                      Preview unlock impact
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => mutate({ type: 'UNLOCK_DRINK', id: drink.id })}
+                      disabled={blocked || !canPay(drink.unlockCost)}
+                      style={{ ...TYPOGRAPHY.control, background: '#333', color: '#ccc', border: '1px solid #555', padding: '4px 10px', borderRadius: 4, cursor: 'pointer' }}
+                    >
+                      Unlock {drink.name} (${drink.unlockCost})
+                    </button>
+                  </div>
                 </div>
                 <div style={{ ...TYPOGRAPHY.secondary, marginTop: 4 }}>
                   Price: ${drink.price} · Base prep: {drink.prepTime}s · Popularity: {drink.popularity}%
                 </div>
+                {previewSelected && previewProjection && (
+                  <section
+                    aria-label={`${drink.name} unlock preview`}
+                    style={{ ...TYPOGRAPHY.secondary, marginTop: 8, padding: 8,
+                      border: '1px solid #444', borderRadius: 4 }}
+                  >
+                    <p style={{ ...TYPOGRAPHY.secondary, margin: '0 0 4px' }}>
+                      One-time unlock cost: ${drink.unlockCost}
+                    </p>
+                    <p style={{ ...TYPOGRAPHY.secondary, margin: '0 0 4px' }}>
+                      Expected whole-menu gross per 100 hypothetical walk-in guests:
+                    </p>
+                    <p style={{ ...TYPOGRAPHY.secondary, margin: '0 0 4px' }}>
+                      Current:{' '}
+                      <output aria-label="Current expected whole-menu gross per 100 hypothetical walk-in guests">
+                        ${analysis.expectedGrossPer100.toFixed(2)}
+                      </output>
+                      {' → Projected: '}
+                      <output aria-label="Projected expected whole-menu gross per 100 hypothetical walk-in guests">
+                        ${previewProjection.analysis.expectedGrossPer100.toFixed(2)}
+                      </output>
+                    </p>
+                    <p style={{ ...TYPOGRAPHY.secondary, margin: '0 0 4px' }}>
+                      Expected total base drink prep per 100 hypothetical walk-in guests:{' '}
+                      Current: {drinkPrepMinutesPer100.toFixed(1)} → Projected:{' '}
+                      {previewDrinkPrepMinutesPer100.toFixed(1)} minutes
+                    </p>
+                    <p style={{ ...TYPOGRAPHY.secondary, margin: '0 0 4px' }}>
+                      Expected gross is not profit; forecasts include new walk-in guests only,
+                      {' '}exclude booked contracts, and are not guaranteed purchases.
+                    </p>
+                    <p style={{ ...TYPOGRAPHY.secondary, margin: 0 }}>
+                      Base prep work only, not a wait; staffing and booked contract work are excluded.
+                    </p>
+                  </section>
+                )}
               </>
             )}
           </article>

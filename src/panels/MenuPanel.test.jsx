@@ -8,7 +8,11 @@ import { getResolvedDish, normaliseCookbookState,
   applyCookbookPaidVisit, reconcileCookbookDiscoveries } from '../simulation/cookbook';
 import { getCookbookRecipe } from '../data/cookbook';
 import { getResolvedDrink } from '../data/drinks';
-import { estimateMenuDemand, getMenuAnalysis } from '../simulation/menuEconomy';
+import {
+  estimateMenuDemand,
+  getExpectedDrinkPreparationMinutesPer100,
+  getMenuAnalysis,
+} from '../simulation/menuEconomy';
 import { withOwnedAuthoredDishes } from '../simulation/menuTestFixtures';
 import * as menuEconomy from '../simulation/menuEconomy';
 
@@ -214,6 +218,102 @@ describe('MenuPanel drinks', () => {
     })).toBeInTheDocument();
     expect(within(lemonadeCard).queryByLabelText('Premium Lemonade price')).not.toBeInTheDocument();
     expect(within(lemonadeCard).queryByText(/Estimated walk-in demand:/)).not.toBeInTheDocument();
+  });
+
+  it('lazily previews one virtual drink unlock with real gross and prep analyses, even when unaffordable', () => {
+    const state = toastMenuState({ funds: 0 });
+    const originalState = JSON.stringify(state);
+    const virtualStateFor = id => ({
+      ...state,
+      unlockedDrinkIds: [...state.unlockedDrinkIds, id],
+    });
+    const currentAnalysis = getMenuAnalysis(state);
+    const preparationFor = (analyzedState, analysis) => {
+      const drinks = [...new Set(analyzedState.unlockedDrinkIds)]
+        .map(id => getResolvedDrink(analyzedState, id)).filter(Boolean);
+      return getExpectedDrinkPreparationMinutesPer100(
+        drinks, analysis.demandProbabilities.drinks,
+      );
+    };
+    const currentPreparation = preparationFor(state, currentAnalysis);
+    const teaState = virtualStateFor('tea');
+    const teaAnalysis = getMenuAnalysis(teaState);
+    const teaPreparation = preparationFor(teaState, teaAnalysis);
+    const icedTeaState = virtualStateFor('iced-tea');
+    const icedTeaAnalysis = getMenuAnalysis(icedTeaState);
+    const icedTeaPreparation = preparationFor(icedTeaState, icedTeaAnalysis);
+    expect(teaPreparation.toFixed(1)).not.toBe(icedTeaPreparation.toFixed(1));
+    const dispatch = vi.fn();
+    useGameState.mockReturnValue(state);
+    useDispatch.mockReturnValue(dispatch);
+    const analysisSpy = vi.spyOn(menuEconomy, 'getMenuAnalysis');
+
+    try {
+      const view = render(<MenuPanel />);
+      expect(analysisSpy).toHaveBeenCalledOnce();
+      expect(analysisSpy).toHaveBeenCalledWith(state);
+      expect(screen.queryByRole('region', { name: 'Tea unlock preview' }))
+        .not.toBeInTheDocument();
+
+      const teaCard = within(screen.getByRole('article', { name: 'Tea menu item' }));
+      const teaToggle = teaCard.getByRole('button', { name: 'Preview Tea unlock impact' });
+      expect(teaToggle).toBeEnabled();
+      expect(teaCard.getByRole('button', { name: 'Unlock Tea ($150)' })).toBeDisabled();
+      fireEvent.click(teaToggle);
+
+      expect(teaToggle).toHaveAttribute('aria-pressed', 'true');
+      const teaPreview = screen.getByRole('region', { name: 'Tea unlock preview' });
+      expect(teaPreview).toHaveTextContent('One-time unlock cost: $150');
+      expect(within(teaPreview).getByLabelText(
+        'Current expected whole-menu gross per 100 hypothetical walk-in guests',
+      )).toHaveTextContent(`$${currentAnalysis.expectedGrossPer100.toFixed(2)}`);
+      expect(within(teaPreview).getByLabelText(
+        'Projected expected whole-menu gross per 100 hypothetical walk-in guests',
+      )).toHaveTextContent(`$${teaAnalysis.expectedGrossPer100.toFixed(2)}`);
+      expect(teaPreview).toHaveTextContent(
+        `Expected total base drink prep per 100 hypothetical walk-in guests: Current: ${currentPreparation.toFixed(1)} → Projected: ${teaPreparation.toFixed(1)} minutes`,
+      );
+      expect(teaPreview).toHaveTextContent('Expected gross is not profit');
+      expect(teaPreview).toHaveTextContent('Base prep work only, not a wait');
+      expect(analysisSpy.mock.calls.filter(([analyzedState]) => analyzedState !== state))
+        .toEqual([[teaState]]);
+
+      view.rerender(<MenuPanel />);
+      expect(analysisSpy.mock.calls.filter(([analyzedState]) => analyzedState !== state))
+        .toEqual([[teaState]]);
+
+      const icedTeaCard = within(screen.getByRole('article', { name: 'Iced Tea menu item' }));
+      const icedTeaToggle = icedTeaCard.getByRole('button', {
+        name: 'Preview Iced Tea unlock impact',
+      });
+      expect(icedTeaToggle).toBeEnabled();
+      fireEvent.click(icedTeaToggle);
+
+      expect(screen.queryByRole('region', { name: 'Tea unlock preview' }))
+        .not.toBeInTheDocument();
+      expect(teaToggle).toHaveAttribute('aria-pressed', 'false');
+      expect(icedTeaToggle).toHaveAttribute('aria-pressed', 'true');
+      const icedTeaPreview = screen.getByRole('region', { name: 'Iced Tea unlock preview' });
+      expect(icedTeaPreview).toHaveTextContent('One-time unlock cost: $150');
+      expect(within(icedTeaPreview).getByLabelText(
+        'Projected expected whole-menu gross per 100 hypothetical walk-in guests',
+      )).toHaveTextContent(`$${icedTeaAnalysis.expectedGrossPer100.toFixed(2)}`);
+      expect(icedTeaPreview).toHaveTextContent(
+        `Expected total base drink prep per 100 hypothetical walk-in guests: Current: ${currentPreparation.toFixed(1)} → Projected: ${icedTeaPreparation.toFixed(1)} minutes`,
+      );
+      expect(analysisSpy.mock.calls.filter(([analyzedState]) => analyzedState !== state))
+        .toEqual([[teaState], [icedTeaState]]);
+
+      fireEvent.click(icedTeaToggle);
+      expect(screen.queryByRole('region', { name: 'Iced Tea unlock preview' }))
+        .not.toBeInTheDocument();
+      expect(analysisSpy.mock.calls.filter(([analyzedState]) => analyzedState !== state))
+        .toEqual([[teaState], [icedTeaState]]);
+      expect(JSON.stringify(state)).toBe(originalState);
+      expect(dispatch).not.toHaveBeenCalled();
+    } finally {
+      analysisSpy.mockRestore();
+    }
   });
 
   it('dispatches a canonical Iced Tea unlock and respects affordability and read-only guards', () => {
@@ -2519,11 +2619,11 @@ describe('MenuPanel estimated base drink prep work', () => {
     render(<MenuPanel />);
 
     const region = screen.getByRole('region', {
-      name: 'Estimated base drink prep minutes per 100 parties',
+      name: 'Estimated base drink prep minutes per 100 walk-in guests',
     });
     expect(region).toHaveTextContent('No drink prep work: 0.0 minutes');
-    expect(region).toHaveTextContent('per 100 hypothetical walk-in parties');
-    expect(region).toHaveTextContent('not an actual wait');
+    expect(region).toHaveTextContent('per 100 hypothetical walk-in guests');
+    expect(region).toHaveTextContent('not a wait');
   });
 
   it('uses unrounded eligible drink probabilities and canonical prep seconds for drink and combined orders', () => {
@@ -2549,15 +2649,14 @@ describe('MenuPanel estimated base drink prep work', () => {
     render(<MenuPanel />);
 
     const region = screen.getByRole('region', {
-      name: 'Estimated base drink prep minutes per 100 parties',
+      name: 'Estimated base drink prep minutes per 100 walk-in guests',
     });
     expect(expectedMinutes).toBeGreaterThan(0);
     expect(expectedMinutes.toFixed(1)).not.toBe(roundedProbabilityMinutes.toFixed(1));
     expect(region).toHaveTextContent(`Total: ${expectedMinutes.toFixed(1)} minutes`);
-    expect(region).toHaveTextContent('each modelled guest/order selection as one party');
     expect(region).toHaveTextContent('including combined dish-and-drink orders');
     expect(region).toHaveTextContent('canonical base prep seconds');
-    expect(region).toHaveTextContent('not an actual wait');
+    expect(region).toHaveTextContent('not a wait');
   });
 });
 
