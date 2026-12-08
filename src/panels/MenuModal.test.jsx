@@ -179,20 +179,25 @@ describe('MenuModal', () => {
 
     const close = screen.getByRole('button', { name: 'Close menu' });
     const cookbook = screen.getByRole('button', { name: 'Cookbook' });
+    const previewTea = screen.getByRole('button', { name: 'Preview Tea unlock impact' });
     expect(screen.queryByRole('button', { name: /New dish/ })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Edit Toasted Bread name' })).toBeDisabled();
     expect(screen.getByLabelText('Water price')).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Remove Toasted Bread from menu' })).toBeDisabled();
+    expect(previewTea).toBeEnabled();
     expect(close).toHaveFocus();
 
     fireEvent.keyDown(close, { key: 'Tab' });
     expect(cookbook).toHaveFocus();
 
     fireEvent.keyDown(cookbook, { key: 'Tab' });
-    expect(close).toHaveFocus();
+    expect(previewTea).toHaveFocus();
 
-    fireEvent.keyDown(close, { key: 'Tab', shiftKey: true });
+    fireEvent.keyDown(previewTea, { key: 'Tab', shiftKey: true });
     expect(cookbook).toHaveFocus();
+
+    fireEvent.keyDown(cookbook, { key: 'Tab', shiftKey: true });
+    expect(close).toHaveFocus();
   });
 
   it('restores a real price draft on child Escape, then a later unconsumed Escape closes', () => {

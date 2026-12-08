@@ -47,14 +47,12 @@ async function execute(options, { candidate = null, candidateId = 'baseline', in
     if (rulesVersion === 6 && candidate) {
       throw new Error('V6 fidelity runs use the actual selected offer; workload candidate overlays are not permitted');
     }
-    if (rulesVersion !== 6) {
-      vi.doMock('../data/serviceContracts', async () => {
-        const actualCatalogue = await vi.importActual('../data/serviceContracts');
-        const pinnedCatalogue = createServiceContractCataloguePin(actualCatalogue, rulesVersion);
-        return candidate ? createCandidateCatalogueOverlay(pinnedCatalogue, candidate) : pinnedCatalogue;
-      });
-      catalogueMocked = true;
-    }
+    vi.doMock('../data/serviceContracts', async () => {
+      const actualCatalogue = await vi.importActual('../data/serviceContracts');
+      const pinnedCatalogue = createServiceContractCataloguePin(actualCatalogue, rulesVersion);
+      return candidate ? createCandidateCatalogueOverlay(pinnedCatalogue, candidate) : pinnedCatalogue;
+    });
+    catalogueMocked = true;
     const harness = await import('./realServiceHarness.testSupport');
     vi.spyOn(Math, 'random').mockImplementation(harness.seededRandom(options.seed));
     const run = harness.runRealService(options);
@@ -570,7 +568,7 @@ describe('real service release harness', () => {
     expect(report.actions.slice(0, report.actions.findIndex(entry => entry.action.type === 'ACCEPT_SERVICE_CONTRACT')))
       .toEqual(report.preparation.actions);
     expect(report.actions[report.preparation.actions.length].action.type).toBe('ACCEPT_SERVICE_CONTRACT');
-    expect(report.contractDiagnostics.rulesVersion).toBe(6);
+    expect(report.contractDiagnostics.rulesVersion).toBe(7);
   });
 
   it('rejects invalid and unaffordable reducer actions in preparation', () => {

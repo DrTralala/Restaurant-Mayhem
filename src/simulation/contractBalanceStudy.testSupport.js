@@ -170,8 +170,9 @@ export function createServiceContractCataloguePin(actualCatalogue, rulesVersion)
     || !Array.isArray(actualCatalogue.SERVICE_CONTRACTS)) {
     throw new Error('Service-contract catalogue pin requires a supported catalogue module and rules version');
   }
-  const catalogue = Object.freeze(actualCatalogue.SERVICE_CONTRACTS.map(template =>
-    actualCatalogue.getServiceContractTemplate(template.id, rulesVersion)));
+  const catalogue = Object.freeze(actualCatalogue.SERVICE_CONTRACTS
+    .map(template => actualCatalogue.getServiceContractTemplate(template.id, rulesVersion))
+    .filter(Boolean));
   return {
     ...actualCatalogue,
     SERVICE_CONTRACT_RULES_VERSION: rulesVersion,
